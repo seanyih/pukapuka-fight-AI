@@ -18,6 +18,7 @@ struct BatchMcts::Node {
   uint32_t move = 0;
   float prior = 0;
   float W = 0;  // sum of values from the view of the player who moved INTO this node
+  float M = 0;  // sum of estimated plies left from this node
   int N = 0;
   int first = -1;  // first child index, -1 = not expanded
   uint16_t nchild = 0;
@@ -225,7 +226,10 @@ void BatchMcts::playMove(Slot& s, const Move& m) {
 }
 
 void BatchMcts::endGame(Slot& s, int result, int reason) {
-  for (size_t i = 0; i < s.gameSamples.size(); i++) s.gameSamples[i].value = float(s.sampleSides[i] == SELF ? result : -result);
+  for (size_t i = 0; i < s.gameSamples.size(); i++) {
+    s.gameSamples[i].value = float(s.sampleSides[i] == SELF ? result : -result);
+    s.gameSamples[i].movesLeft = float(s.ply - s.gameSamples[i].ply);
+  }
   s.rec.result = result;
   s.rec.plies = s.ply;
   s.rec.reason = reason;
@@ -323,7 +327,7 @@ bool BatchMcts::selectLeaf(Slot& s) {
   for (;;) {
     Node& nd = s.nodes[node];
     if (nd.term == 1) {
-      backup(s, nd.termValue);
+      backup(s, nd.termValue, 0.0f);
       return false;
     }
     if (nd.first < 0) {
@@ -336,11 +340,21 @@ bool BatchMcts::selectLeaf(Slot& s) {
     const float sqrtN = std::sqrt(float(std::max(1, nd.N)));
     const float parentQ = nd.N > 0 ? -nd.W / nd.N : 0.0f;
     const float fpu = parentQ - cfg_.fpuReduction;
+    const bool useML = cfg_.movesLeftWeight > 0 && nd.N > 0;
+    const float mRef = useML ? nd.M / nd.N - 1.0f : 0.0f;
     int best = nd.first;
     float bestScore = -1e30f;
     for (int k = 0; k < nd.nchild; k++) {
       const Node& c = s.nodes[nd.first + k];
       float q = c.N > 0 ? c.W / c.N : fpu;
+      if (useML && c.N > 0) {
+        float aq = std::fabs(q);
+        if (aq > cfg_.movesLeftThreshold) {
+          float w = std::min(1.0f, (aq - cfg_.movesLeftThreshold) / std::max(1e-3f, 1.0f - cfg_.movesLeftThreshold));
+          float d = std::tanh((c.M / c.N - mRef) / cfg_.movesLeftScale);
+          q += (q > 0 ? -1.0f : 1.0f) * w * cfg_.movesLeftWeight * d;
+        }
+      }
       float u = cpuct * c.prior * sqrtN / (1 + c.N);
       if (q + u > bestScore) {
         bestScore = q + u;
@@ -368,12 +382,14 @@ bool BatchMcts::selectLeaf(Slot& s) {
   }
 }
 
-void BatchMcts::backup(Slot& s, float v) {
+void BatchMcts::backup(Slot& s, float v, float ml) {
   for (int i = int(s.path.size()) - 1; i >= 0; i--) {
     Node& nd = s.nodes[s.path[i]];
     nd.N++;
     nd.W += -v;
+    nd.M += ml;
     v = -v;
+    ml += 1.0f;
   }
   s.simsDone++;
   totalSims_++;
@@ -456,7 +472,7 @@ int BatchMcts::gather(float* features, int* slotIds, int* rootSides, int maxBatc
   return n;
 }
 
-void BatchMcts::scatter(const float* logits, const float* values, int n) {
+void BatchMcts::scatter(const float* logits, const float* values, int n, const float* movesLeft) {
   const int A = nn::numActions(*g_);
   const int m = std::min(n, int(pending_.size()));
 #ifdef PK_HAVE_OPENMP
@@ -468,8 +484,10 @@ void BatchMcts::scatter(const float* logits, const float* values, int n) {
     s.waiting = false;
     int leaf = s.path.back();
     expand(s, leaf, s.leafPos, logits + size_t(i) * A);
-    float v = s.nodes[leaf].term == 1 ? s.nodes[leaf].termValue : std::max(-1.0f, std::min(1.0f, values[i]));
-    backup(s, v);
+    const bool term = s.nodes[leaf].term == 1;
+    float v = term ? s.nodes[leaf].termValue : std::max(-1.0f, std::min(1.0f, values[i]));
+    float ml = term || !movesLeft ? 0.0f : std::max(0.0f, movesLeft[i]);
+    backup(s, v, ml);
   }
   pending_.clear();
 }
@@ -510,12 +528,14 @@ RootStats BatchMcts::rootStats(int slot) const {
   const Node& rt = s.nodes[s.root];
   r.totalVisits = rt.N;
   r.rootValue = rt.N > 0 ? -rt.W / rt.N : 0;
+  r.rootMovesLeft = rt.N > 0 ? rt.M / rt.N : 0;
   for (int k = 0; rt.first >= 0 && k < rt.nchild; k++) {
     const Node& c = s.nodes[rt.first + k];
     r.moves.push_back(Move::unpack(c.move));
     r.visits.push_back(c.N);
     r.q.push_back(c.N > 0 ? c.W / c.N : 0.0f);
     r.prior.push_back(c.prior);
+    r.movesLeft.push_back(c.N > 0 ? c.M / c.N : 0.0f);
   }
   return r;
 }

@@ -32,15 +32,14 @@ class NetEvaluator:
     def submit(self, x: np.ndarray):
         t = torch.from_numpy(x).to(self.device, non_blocking=True)
         with torch.autocast(device_type=self.device.type, dtype=torch.float16, enabled=self.amp):
-            logits, wdl = self.model(t)
-        return logits.float(), PVNet.scalar_value(wdl)
+            logits, wdl, ml = self.model(t)
+        return logits.float(), PVNet.scalar_value(wdl), ml.float()
 
     @staticmethod
-    def fetch(handle) -> tuple[np.ndarray, np.ndarray]:
-        logits, v = handle
-        return np.ascontiguousarray(logits.cpu().numpy()), np.ascontiguousarray(v.cpu().numpy())
+    def fetch(handle) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return tuple(np.ascontiguousarray(h.cpu().numpy()) for h in handle)
 
-    def __call__(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def __call__(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         return self.fetch(self.submit(x))
 
 
@@ -61,6 +60,9 @@ def make_mcts_config(sp: SelfPlayConfig, selfplay: bool = True) -> "core.MctsCon
     c.repetition_draw = sp.repetition_draw
     c.random_opening_plies = sp.random_opening_plies if selfplay else 0
     c.reuse_tree = sp.reuse_tree
+    c.moves_left_weight = sp.moves_left_weight
+    c.moves_left_threshold = sp.moves_left_threshold
+    c.moves_left_scale = sp.moves_left_scale
     return c
 
 
@@ -95,10 +97,11 @@ def run_engines(engines: Sequence[_Engine], evaluator: NetEvaluator | None,
                 n, parts = pending[i]
                 logits = np.empty((n, e.b.num_actions), np.float32)
                 values = np.empty(n, np.float32)
+                ml = np.empty(n, np.float32)
                 for idx, ev, h in parts:
-                    lg, v = NetEvaluator.fetch(h)
-                    logits[idx], values[idx] = lg, v
-                e.b.scatter(logits, values, n)
+                    lg, v, m = NetEvaluator.fetch(h)
+                    logits[idx], values[idx], ml[idx] = lg, v, m
+                e.b.scatter(logits, values, n, ml)
                 pending[i] = None
             if stopping or e.b.finished():
                 continue
