@@ -10,3 +10,6 @@ find_package(pybind11 CONFIG REQUIRED)
 pybind11_add_module(_core src/bindings.cpp)
 target_link_libraries(_core PRIVATE pk_mcts)
 install(TARGETS _core DESTINATION pukapuka_az)
+# BSD-2-Clause clause 2: the wheel contains compiled clausecker/dobutsu code, so ship the notice.
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE ${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES.md DESTINATION pukapuka_az)
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../tablebase/third_party/dobutsu/COPYING DESTINATION pukapuka_az RENAME LICENSE-dobutsu.txt)

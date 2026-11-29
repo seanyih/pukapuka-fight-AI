@@ -56,6 +56,11 @@ class TrainConfig:
     eval_simulations: int = 200
     eval_alphabeta_nodes: int = 20000
     export_every: int = 10           # iterations between ONNX exports (0 = never)
+    # --- best model & automatic stopping (checked at every evaluation) ---
+    gate_games: int = 100            # games vs the current best model (when no tablebase metric)
+    gate_threshold: float = 0.55     # score needed to become the new best model
+    patience: int = 8                # stop after this many evaluations without a new best (0 = never)
+    target_tb_wdl_ok: float = 0.0    # 3x4 + tablebase: stop when MCTS wdl_ok reaches this (0 = off)
     tablebase: str = ""              # path to dobutsu.tb (3x4 only) for accuracy metrics
     tb_positions: int = 1000
     seed: int = 1

@@ -7,6 +7,7 @@ name = "pukapuka-az"
 version = "0.1.0"
 description = "AlphaZero-style training suite for the pukapuka animal-shogi mini game (3x4 / 4x4)"
 requires-python = ">=3.11"
+license = {text = "MIT; includes clausecker/dobutsu code under BSD-2-Clause (see THIRD_PARTY_NOTICES.md)"}
 dependencies = ["numpy>=1.24", "torch>=2.1"]
 
 [project.optional-dependencies]

@@ -43,6 +43,13 @@ if(PK_WITH_LZMA)
   endif()
 endif()
 
+# License texts compiled into the binaries (BSD clause 2: binary redistributions must
+# reproduce the notice).  Exposed as `pukapuka licenses` and pukapuka_az.licenses().
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE PK_PROJECT_LICENSE)
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/${DOBUTSU_DIR}/COPYING PK_DOBUTSU_COPYING)
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/tools/notices.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/pukapuka/notices.h @ONLY)
+target_include_directories(pk_dobutsu PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/generated)
+
 add_library(pk_tablebase STATIC tablebase/src/tablebase.cpp)
 target_link_libraries(pk_tablebase PUBLIC pk_engine pk_dobutsu)
 
@@ -71,4 +78,9 @@ if(PK_BUILD_TOOLS)
 
   add_executable(bench_search tools/bench_search.cpp)
   target_link_libraries(bench_search PRIVATE pk_tablebase)
+
+  include(GNUInstallDirs)
+  install(TARGETS pukapuka RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+  install(FILES ${DOBUTSU_DIR}/COPYING DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME LICENSE-dobutsu.txt)
 endif()
