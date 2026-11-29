@@ -33,7 +33,7 @@ class ReplayBuffer:
 
     def save(self, path: Path) -> None:
         tmp = path.with_suffix(".tmp.npz")
-        np.savez_compressed(tmp, **self.data)
+        np.savez(tmp, **self.data)  # uncompressed: compressing ~1 GB every iteration is too slow
         tmp.replace(path)
 
     def load(self, path: Path) -> None:

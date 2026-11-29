@@ -37,7 +37,7 @@ from .checkpoint import load_checkpoint, save_checkpoint
 from .config import Config, load_config
 from .model import PVNet, count_parameters
 from .replay import ReplayBuffer
-from .selfplay import pick_device, selfplay
+from .selfplay import SelfPlayRunner, pick_device
 
 
 def wdl_targets(z: np.ndarray) -> np.ndarray:
@@ -162,9 +162,12 @@ def main(argv: list[str] | None = None) -> None:
     best = json.loads(best_file.read_text()) if best_file.exists() and not args.fresh else {}
     best.setdefault("evals_since_best", 0)
     stop_reason = ""
+    runner = SelfPlayRunner(model, cfg, device, seed=cfg.train.seed * 100003 + start)
+    print(f"self-play: {cfg.selfplay.slots} parallel games in {cfg.selfplay.pipelines} pipeline(s), "
+          f"{runner.threads} CPU thread(s) for the tree search")
     for it in range(start, cfg.train.iterations):
         t0 = time.time()
-        res = selfplay(model, cfg, cfg.train.games_per_iteration, device, seed=cfg.train.seed * 100003 + it)
+        res = runner.run(cfg.train.games_per_iteration)
         buf.add(res.samples)
         games = res.games
         n_new = len(res.samples.get("value", []))
