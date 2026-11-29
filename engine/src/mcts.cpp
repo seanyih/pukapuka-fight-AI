@@ -540,6 +540,26 @@ RootStats BatchMcts::rootStats(int slot) const {
   return r;
 }
 
+std::vector<Move> BatchMcts::principalVariation(int slot, int maxLen) const {
+  const Slot& s = *slots_.at(slot);
+  std::vector<Move> pv;
+  if (s.root < 0 || s.nodes.empty()) return pv;
+  int node = s.root;
+  while (int(pv.size()) < maxLen) {
+    const Node& nd = s.nodes[node];
+    if (nd.first < 0 || nd.nchild == 0 || nd.term == 1) break;
+    int best = -1;
+    for (int k = 0; k < nd.nchild; k++) {
+      const Node& c = s.nodes[nd.first + k];
+      if (c.N > 0 && (best < 0 || c.N > s.nodes[best].N)) best = nd.first + k;
+    }
+    if (best < 0) break;
+    pv.push_back(Move::unpack(s.nodes[best].move));
+    node = best;
+  }
+  return pv;
+}
+
 std::vector<TrainingSample> BatchMcts::popSamples() {
   std::lock_guard<std::mutex> lock(mu_);
   std::vector<TrainingSample> out;
