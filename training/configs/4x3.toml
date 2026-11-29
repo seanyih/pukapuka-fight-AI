@@ -1,0 +1,32 @@
+# 3x4 game (4 columns x 3 rows, standard Dobutsu shogi set-up).
+# Tuned for one RTX 4070 Ti class GPU; halve selfplay.slots on smaller GPUs.
+board = "4x3"
+out_dir = "runs/4x3"
+
+[model]
+blocks = 4
+channels = 64
+
+[selfplay]
+slots = 512
+pipelines = 2
+simulations = 200
+dirichlet_alpha = 0.3
+temperature_plies = 12
+random_opening_plies = 2
+max_plies = 300
+
+[train]
+iterations = 150
+games_per_iteration = 2048
+batch_size = 512
+lr = 1e-3
+sample_reuse = 4.0
+replay_window = 400000
+min_replay = 20000
+eval_every = 5
+eval_games = 64
+export_every = 10
+# path to dobutsu.tb (optional): enables exact accuracy metrics during training
+tablebase = ""
+tb_positions = 1000
