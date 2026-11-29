@@ -12,7 +12,8 @@
 | 3x4 完整求解表（可查詢，精確解） | ✅ `probe` / `analyze` 介面，與 clausecker 原程式 0 不一致 |
 | 4x4（及 3x4）Alpha-Beta 搜尋 | ✅ 迭代加深 PVS + Zobrist 置換表 + 靜態搜尋 + MultiPV |
 | AlphaZero 訓練套件 | ✅ `training/`（README 寫明輸入 / 輸出 / 依賴），已在 CPU 上端到端跑通 |
-| GUI、網頁版、AlphaZero 推理整合 | ⏳ 下一階段 |
+| 網頁版 GUI（WebAssembly 引擎 + AlphaZero 推理 + Alpha-Beta 輔助） | ✅ `web/`，見 [web/README.md](web/README.md) |
+| PC 版（Electron / 原生） | ⏳ 下一階段 |
 
 各項驗證數據見 [docs/validation.md](docs/validation.md)。
 GUI / 前端開發者請看 [docs/ENGINE_API.md](docs/ENGINE_API.md)（三種解法引擎的入口、資料結構、呼叫方式）。
@@ -28,6 +29,7 @@ tablebase/         3x4 求解表包裝（內含 clausecker/dobutsu，BSD 授權�
 tools/             CLI（pukapuka）、基準測試（bench_search）
 crossval/          交叉驗證腳本（參考工具 JS、clausecker）
 training/          AlphaZero 訓練套件（Python + PyTorch）→ 見 training/README.md
+web/               網頁版 GUI（靜態網站，可直接放上 GitHub Pages）→ 見 web/README.md
 docs/              rules.md、tablebase.md、encoding.md、validation.md
 ```
 
