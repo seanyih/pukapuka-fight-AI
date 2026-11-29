@@ -43,7 +43,6 @@ struct BatchMcts::Slot {
   std::vector<Side> sampleSides;
   GameRecord rec;
   std::mt19937_64 rng;
-  std::unique_ptr<Searcher> ab;
 };
 
 BatchMcts::BatchMcts(int cols, int rows, int slots, const MctsConfig& cfg, uint64_t seed)
@@ -290,12 +289,12 @@ bool BatchMcts::externalMove(Slot& s) {
     }
   }
   if (m.isNull()) {  // alpha-beta (also the fallback for tablebase-incompatible positions)
-    if (!s.ab) s.ab = std::make_unique<Searcher>(4);
+    if (!ab_) ab_ = std::make_unique<Searcher>(16);  // shared by all slots (single-threaded)
     SearchLimits lim;
     lim.maxNodes = cfg_.alphaBetaNodes;
     lim.timeMs = cfg_.alphaBetaTimeMs;
     lim.multiPV = 1;
-    SearchInfo info = s.ab->search(s.pos, s.keys, lim);
+    SearchInfo info = ab_->search(s.pos, s.keys, lim);
     m = info.best();
   }
   s.nodes.clear();
@@ -456,7 +455,7 @@ void BatchMcts::setRoot(int slot, const Position& p, const std::vector<uint64_t>
   s.analysis = true;
   s.active = true;
   s.waiting = false;
-  s.pos = Position::fromString(p.toString());
+  s.pos = p;
   s.keys = history;
   if (s.keys.empty() || s.keys.back() != s.pos.key) s.keys.push_back(s.pos.key);
   s.ply = 0;

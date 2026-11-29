@@ -59,7 +59,7 @@ crossval/run_all.sh build dobutsu.tb [參考工具 index.html 或 URL] [clauseck
 | 棋盤 | 局數 | 本專案 勝 / 和 / 負 | 得分率 |
 | --- | --- | --- | --- |
 | 4x4 | 20 | 18 / 1 / 1 | 92.5% |
-| 4x3 | 20 | MATCH43 | |
+| 4x3 | 20 | 19 / 0 / 1 | 95.0% |
 
 ## 5. AlphaZero 訓練套件
 
