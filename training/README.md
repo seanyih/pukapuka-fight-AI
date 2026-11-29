@@ -140,7 +140,8 @@ pk-train --config training/configs/4x4.toml
 | `sims_per_s` | MCTS 模擬速度 |
 | `policy_loss`, `value_loss`, `value_acc` | 訓練損失 |
 | `vs_alphabeta.score` | 對 alpha-beta（固定節點數）的得分率，0–1 |
-| `tablebase.policy_wdl_ok` | （3x4）網路 policy 第一選擇維持理論結果的比例 |
+| `tablebase.policy_wdl_ok` | （3x4）網路 policy 第一選擇維持理論結果的比例。只算「有某一手會改變結果」的局面；敗局裡每一手都「維持敗局」，不計入 |
+| `tablebase.*_wdl_ok_all` | 同上，但包含所有局面（舊版的 wdl_ok，數字會偏高） |
 | `tablebase.mcts200_wdl_ok`, `..._dtm_opt`, `..._resistance` | （3x4）加上 MCTS 後的同樣指標、DTM 最佳率、敗局抵抗長度 |
 | `tablebase.value_ok` | （3x4）value head 勝/和/負判斷正確率 |
 | `vs_best.score` | 對目前最佳模型的得分率（沒有求解表時用來決定是否升級） |
@@ -172,7 +173,7 @@ pk-train --config training/configs/4x4.toml
 
 | 情況 | 「最佳」的判定 |
 | --- | --- |
-| 3x4 且有設定 `train.tablebase` | 固定的一組 `tb_positions` 個求解表局面上，`MCTS wdl_ok + 0.1 × MCTS dtm_opt` 創新高 |
+| 3x4 且有設定 `train.tablebase` | 固定的一組 `tb_positions` 個求解表局面上，`MCTS wdl_ok + 0.2 × resistance + 0.1 × dtm_opt` 創新高 |
 | 其他情況（4x4，或沒有求解表的 3x4） | 與目前的 `best.pt` 對戰 `gate_games` 局（各半先後手），得分率 ≥ `gate_threshold`（0.55） |
 
 每次評估也會與 alpha-beta 對戰（`vs_alphabeta.score`），只用來監控，不參與最佳模型判定。
