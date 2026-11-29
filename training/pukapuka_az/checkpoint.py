@@ -7,7 +7,7 @@ from typing import Any
 import torch
 
 from .config import Config, from_dict
-from .model import PVNet
+from .model import PVNet, load_weights
 
 
 def save_checkpoint(path: Path, model: PVNet, cfg: Config, iteration: int, optimizer: Any = None, extra: dict | None = None) -> None:
@@ -32,6 +32,6 @@ def load_model(path: str | Path, device: torch.device | str = "cpu") -> tuple[PV
     st = load_checkpoint(path, device)
     cfg = from_dict(st["config"])
     model = PVNet(cfg.cols, cfg.rows, cfg.model)
-    model.load_state_dict(st["model"])
+    load_weights(model, st["model"])
     model.to(device).eval()
     return model, cfg

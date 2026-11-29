@@ -5,6 +5,7 @@
 #include <pybind11/stl.h>
 
 #include <cstring>
+#include <optional>
 
 #include "pukapuka/core.hpp"
 #include "pukapuka/mcts.hpp"
@@ -12,6 +13,7 @@
 #include "pukapuka/notices.h"
 #include "pukapuka/search.hpp"
 #include "pukapuka/tablebase.hpp"
+#include "pukapuka/tb_dataset.hpp"
 
 namespace py = pybind11;
 using namespace pk;
@@ -169,6 +171,45 @@ PYBIND11_MODULE(_core, m) {
         return out;
       }, py::arg("position"), py::arg("reply_stats") = false);
 
+  m.def("tb_dataset", [](const Tablebase3x4& tb, long positions, uint64_t seed, int threads, float pSafe, float pRandom,
+                         int opening, float winT, float lossT, float trapW) {
+    TbDatasetConfig c;
+    c.positions = positions;
+    c.seed = seed;
+    c.threads = threads;
+    c.pSafeRandom = pSafe;
+    c.pRandom = pRandom;
+    c.randomOpeningPlies = opening;
+    c.winTemperature = winT;
+    c.lossTemperature = lossT;
+    c.trapWeight = trapW;
+    TbDataset d;
+    {
+      py::gil_scoped_release rel;
+      d = generateTbDataset(tb, c);
+    }
+    const Geometry& g = Geometry::get(4, 3);
+    const py::ssize_t k = d.count, A = nn::numActions(g);
+    FArr planes({k, py::ssize_t(nn::NUM_PLANES), py::ssize_t(g.rows), py::ssize_t(g.cols)});
+    FArr policy({k, A});
+    FArr value(k), ml(k), mask(k);
+    std::memcpy(planes.mutable_data(), d.planes.data(), d.planes.size() * sizeof(float));
+    std::memcpy(policy.mutable_data(), d.policy.data(), d.policy.size() * sizeof(float));
+    std::memcpy(value.mutable_data(), d.value.data(), k * sizeof(float));
+    std::memcpy(ml.mutable_data(), d.movesLeft.data(), k * sizeof(float));
+    std::memcpy(mask.mutable_data(), d.movesLeftMask.data(), k * sizeof(float));
+    py::dict r;
+    r["planes"] = planes;
+    r["policy"] = policy;
+    r["value"] = value;
+    r["moves_left"] = ml;
+    r["moves_left_mask"] = mask;
+    return r;
+  }, py::arg("tb"), py::arg("positions") = 200000, py::arg("seed") = 1, py::arg("threads") = 0, py::arg("p_safe_random") = 0.25f,
+     py::arg("p_random") = 0.05f, py::arg("random_opening_plies") = 4, py::arg("win_temperature") = 2.0f,
+     py::arg("loss_temperature") = 4.0f, py::arg("trap_weight") = 2.0f,
+     "Supervised 4x3 training data from the exact tablebase (planes, policy, value, moves_left, moves_left_mask).");
+
   // --- MCTS ------------------------------------------------------------------
   py::enum_<Controller>(m, "Controller")
       .value("MCTS", Controller::Mcts)
@@ -197,6 +238,9 @@ PYBIND11_MODULE(_core, m) {
       .def_readwrite("alphabeta_time_ms", &MctsConfig::alphaBetaTimeMs)
       .def_readwrite("tablebase_dtm_optimal", &MctsConfig::tablebaseDtmOptimal)
       .def_readwrite("threads", &MctsConfig::threads)
+      .def_readwrite("moves_left_weight", &MctsConfig::movesLeftWeight)
+      .def_readwrite("moves_left_threshold", &MctsConfig::movesLeftThreshold)
+      .def_readwrite("moves_left_scale", &MctsConfig::movesLeftScale)
       .def("set_controller", [](MctsConfig& c, int side, Controller ctl) { c.controller[side] = ctl; })
       .def("get_controller", [](const MctsConfig& c, int side) { return c.controller[side]; });
 
@@ -224,11 +268,13 @@ PYBIND11_MODULE(_core, m) {
         py::gil_scoped_release rel;
         return b.gather(feats.mutable_data(), slots.mutable_data(), sides.mutable_data(), maxBatch);
       }, "Fill preallocated buffers features [B, planes, rows, cols], slot_ids [B], root_sides [B]; returns n")
-      .def("scatter", [](BatchMcts& b, FArr logits, FArr values, int n) {
+      .def("scatter", [](BatchMcts& b, FArr logits, FArr values, int n, std::optional<FArr> movesLeft) {
         if (logits.size() < py::ssize_t(n) * b.numActions() || values.size() < n) throw std::invalid_argument("buffers too small");
+        if (movesLeft && movesLeft->size() < n) throw std::invalid_argument("moves_left buffer too small");
+        const float* ml = movesLeft ? movesLeft->data() : nullptr;
         py::gil_scoped_release rel;
-        b.scatter(logits.data(), values.data(), n);
-      })
+        b.scatter(logits.data(), values.data(), n, ml);
+      }, py::arg("logits"), py::arg("values"), py::arg("n"), py::arg("moves_left") = py::none())
       .def("pop_samples", [](BatchMcts& b) {
         auto s = b.popSamples();
         const Geometry& g = b.geometry();
@@ -236,7 +282,7 @@ PYBIND11_MODULE(_core, m) {
         py::ssize_t k = py::ssize_t(s.size());
         FArr planes({k, py::ssize_t(nn::NUM_PLANES), py::ssize_t(g.rows), py::ssize_t(g.cols)});
         FArr policy({k, py::ssize_t(A)});
-        FArr value(k), rootq(k);
+        FArr value(k), rootq(k), movesLeft(k);
         IArr ply(k);
         float* pp = planes.mutable_data();
         float* pol = policy.mutable_data();
@@ -246,6 +292,7 @@ PYBIND11_MODULE(_core, m) {
           for (auto& [a, pr] : s[i].policy) pol[i * A + a] = pr;
           value.mutable_data()[i] = s[i].value;
           rootq.mutable_data()[i] = s[i].rootQ;
+          movesLeft.mutable_data()[i] = s[i].movesLeft;
           ply.mutable_data()[i] = s[i].ply;
         }
         py::dict d;
@@ -253,6 +300,7 @@ PYBIND11_MODULE(_core, m) {
         d["policy"] = policy;
         d["value"] = value;
         d["root_q"] = rootq;
+        d["moves_left"] = movesLeft;
         d["ply"] = ply;
         return d;
       })
@@ -278,6 +326,8 @@ PYBIND11_MODULE(_core, m) {
         d["q"] = r.q;
         d["prior"] = r.prior;
         d["root_value"] = r.rootValue;
+        d["moves_left"] = r.movesLeft;
+        d["root_moves_left"] = r.rootMovesLeft;
         d["total_visits"] = r.totalVisits;
         return d;
       });
