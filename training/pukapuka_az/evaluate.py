@@ -115,8 +115,13 @@ def _move_value(an: list[dict], move) -> dict:
 
 def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, device: torch.device,
                        simulations: list[int] = (0, 200), seed: int = 3) -> dict[str, Any]:
-    """wdl_ok: chosen move keeps the theoretical result; dtm_opt: DTM-optimal;
-    value_ok: sign of the value head agrees with the tablebase (|v|<1/3 = draw)."""
+    """Metrics on tablebase "decision" positions:
+    wdl_ok      chosen move keeps the theoretical result, counted only on positions where
+                some move would change it (in lost positions every move "keeps" the loss);
+    wdl_ok_all  the same over all positions;
+    dtm_opt     chosen move is DTM-optimal (fastest win / longest resistance);
+    resistance  lost positions: plies left after the chosen move / after the best move;
+    value_ok    the value head's W/D/L class agrees with the tablebase (|v| < 1/3 = draw)."""
     if cfg.cols != 4 or cfg.rows != 3:
         raise ValueError("tablebase accuracy is only available for the 4x3 board")
     data = sample_tb_positions(tb, positions, seed)
@@ -153,19 +158,27 @@ def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, devic
                 for j in range(len(part)):
                     st = e.b.root_stats(j)
                     chosen[start + j] = st["moves"][int(np.argmax(st["visits"]))]
-        wok = dtm = 0
+        wok = wall = dtm = 0
+        decisive = 0
         resist = []
         for (p, keys, an), m in zip(data, chosen):
             mv = _move_value(an, m)
-            wok += mv["wdl"] == an[0]["wdl"]
-            dtm += mv["wdl"] == an[0]["wdl"] and mv["plies"] == an[0]["plies"]
+            keeps = mv["wdl"] == an[0]["wdl"]
+            wall += keeps
+            if an[-1]["wdl"] != an[0]["wdl"]:  # some move would change the result
+                decisive += 1
+                wok += keeps
+            dtm += keeps and mv["plies"] == an[0]["plies"]
             if an[0]["wdl"] < 0:
                 resist.append(mv["plies"] / an[0]["plies"])
         key = "policy" if sims == 0 else f"mcts{sims}"
-        res[f"{key}_wdl_ok"] = wok / len(data)
+        res[f"{key}_wdl_ok"] = wok / max(1, decisive)
+        res[f"{key}_wdl_ok_all"] = wall / len(data)
         res[f"{key}_dtm_opt"] = dtm / len(data)
         if resist:
             res[f"{key}_resistance"] = float(np.mean(resist))
+        res["decisive_positions"] = decisive
+        res["lost_positions"] = len(resist)
     return res
 
 

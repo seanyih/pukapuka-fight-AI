@@ -7,8 +7,8 @@ Re-running the same command resumes from <out_dir>/checkpoints/latest.pt.
 
 Every `train.eval_every` iterations the model is evaluated and compared with the best
 model so far (checkpoints/best.pt, onnx/best.onnx):
-  * 4x3 with `train.tablebase`: exact metric = MCTS wdl_ok + 0.1 * MCTS dtm_opt on a fixed
-    set of tablebase positions (higher is better);
+  * 4x3 with `train.tablebase`: exact metric on a fixed set of tablebase positions,
+    MCTS wdl_ok + 0.2 * MCTS resistance + 0.1 * MCTS dtm_opt (higher is better; see tb_metric);
   * otherwise: an arena match against best.pt; the new model is promoted if it scores
     >= `train.gate_threshold` over `train.gate_games` games.
 Training stops by itself when
@@ -85,6 +85,16 @@ def train_steps(model: PVNet, opt: torch.optim.Optimizer, scaler, buf: ReplayBuf
     return {"policy_loss": tot_p / n, "value_loss": tot_v / n, "value_acc": tot_acc / n, "steps": steps}
 
 
+TB_METRIC_VERSION = 2
+
+
+def tb_metric(t: dict, sims: int) -> float:
+    """Best-model score on the 4x3 tablebase positions: keeping the result where it can be
+    lost matters most, then long resistance in lost positions, then DTM-optimal play."""
+    k = f"mcts{sims}"
+    return t[f"{k}_wdl_ok"] + 0.2 * t.get(f"{k}_resistance", 1.0) + 0.1 * t[f"{k}_dtm_opt"]
+
+
 def evaluate_and_select(model: PVNet, cfg: Config, it: int, device: torch.device, tb, best: dict, out: Path) -> dict:
     """Evaluates the current model, updates `best` (in place) and best.pt / best.onnx."""
     from .checkpoint import load_model
@@ -96,7 +106,14 @@ def evaluate_and_select(model: PVNet, cfg: Config, it: int, device: torch.device
     if tb is not None:
         t = tablebase_accuracy(model, cfg, tb, tc.tb_positions, device, [0, tc.eval_simulations])
         rec["tablebase"] = t
-        metric = t[f"mcts{tc.eval_simulations}_wdl_ok"] + 0.1 * t[f"mcts{tc.eval_simulations}_dtm_opt"]
+        metric = tb_metric(t, tc.eval_simulations)
+        if best_pt.exists() and best.get("metric_version") != TB_METRIC_VERSION:
+            # best.pt was scored with an older formula: re-score it for a fair comparison
+            old_model, _ = load_model(best_pt, device)
+            best["metric"] = tb_metric(tablebase_accuracy(old_model, cfg, tb, tc.tb_positions, device, [tc.eval_simulations]),
+                                       tc.eval_simulations)
+            best["metric_version"] = TB_METRIC_VERSION
+            rec["best_rescored"] = best["metric"]
         improved = not best_pt.exists() or best.get("metric") is None or metric > best["metric"]
     else:
         metric = None
@@ -109,7 +126,8 @@ def evaluate_and_select(model: PVNet, cfg: Config, it: int, device: torch.device
     rec["new_best"] = bool(improved)
     if improved:
         shutil.copy(out / "checkpoints" / "latest.pt", best_pt)
-        best.update({"iteration": it, "metric": metric, "evals_since_best": 0})
+        best.update({"iteration": it, "metric": metric, "metric_version": TB_METRIC_VERSION if metric is not None else None,
+                     "evals_since_best": 0})
         try:
             from .export import export_onnx
             (out / "onnx").mkdir(exist_ok=True)
