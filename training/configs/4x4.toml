@@ -7,8 +7,9 @@ blocks = 6
 channels = 96
 
 [selfplay]
-slots = 512
+slots = 2048        # parallel games; batch per GPU call = slots / pipelines
 pipelines = 2
+threads = 0          # CPU threads for the tree search, 0 = all cores but one
 simulations = 300
 dirichlet_alpha = 0.25
 temperature_plies = 16
