@@ -5,6 +5,7 @@
 //   pukapuka play    [--start 4x3|4x4] [--tb dobutsu.tb] [--time ms]     interactive
 //   pukapuka gentb   [--out dobutsu.tb] [--threads n]
 //   pukapuka perft   [--start ..|--pos ..] --depth d
+//   pukapuka licenses                                                 license texts
 //
 // NOTE: this is an assistant for games against the in-game CPU.  Please do not use it
 // against human opponents.
@@ -17,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "pukapuka/notices.h"
 #include "pukapuka/search.hpp"
 #include "pukapuka/tablebase.hpp"
 
@@ -177,7 +179,8 @@ int cmdPlay(const std::map<std::string, std::string>& a) {
   Searcher searcher(64);
   Game game(startPosition(a));
   std::printf("pukapuka interactive mode. Type 'help' for commands.\n");
-  std::printf("NOTE: for games against the in-game CPU only — please do not use against people.\n\n");
+  std::printf("NOTE: for games against the in-game CPU only — please do not use against people.\n");
+  std::printf("Includes code from clausecker/dobutsu (BSD-2-Clause); see 'pukapuka licenses'.\n\n");
   std::string line;
   auto show = [&]() {
     std::printf("%s", game.position().pretty().c_str());
@@ -259,6 +262,7 @@ int main(int argc, char** argv) {
                  "  play    [--start 4x3|4x4] [--tb dobutsu.tb] [--time ms]\n"
                  "  gentb   [--out dobutsu.tb] [--threads n]\n"
                  "  perft   [--start ..|--pos ..] --depth d\n"
+                 "  licenses  show the license texts (MIT; BSD-2-Clause for the bundled clausecker/dobutsu code)\n"
                  "The tablebase path can also be given by the PUKAPUKA_TB environment variable.\n",
                  argv[0]);
     return 2;
@@ -302,6 +306,11 @@ int main(int argc, char** argv) {
         return 1;
       }
       std::printf("done (%lld bytes)\n", Tablebase3x4::expectedFileSize());
+    } else if (cmd == "licenses" || cmd == "--licenses") {
+      std::printf("pukapuka-fight-AI\n=================\n%s\n", PK_PROJECT_LICENSE);
+      std::printf("Bundled third-party code: clausecker/dobutsu (tablebase generator and access)\n"
+                  "=============================================================================\n%s\n",
+                  PK_DOBUTSU_COPYING);
     } else if (cmd == "perft") {
       Position p = startPosition(a);
       int d = a.count("depth") ? std::stoi(a.at("depth")) : 4;
