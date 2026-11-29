@@ -31,9 +31,11 @@ crossval/run_all.sh build dobutsu.tb [參考工具 index.html 或 URL] [clauseck
 | 鏡射（上下翻轉）不變性 | 同上 1,000,000 局面，**0 失敗** |
 | 旋轉 180° + 交換顏色不變性 | 同上，**0 失敗** |
 | 與 clausecker 自己的 `dobutsu` 程式 `show eval` 比對 | 30,000 局面，**0 不一致** |
-| 無法判定（回傳 None）的局面 | 0 / 1,000,000 |
+| 無法判定（回傳 None）的局面 | `AnyMove`：0 / 1,000,000；`LeaderMove`（預設）：29,718 / 1,000,000 —— 全是隨機對局產生的「リーダー停在敵方底線」犯錯局面，CLI 退回 alpha-beta |
 
 ## 3. Alpha-Beta 搜尋（以 3x4 求解表為標準答案）
+
+> 第 3、4 節是在トライ規則確認前（`TryRule::AnyMove`）量測的；改為 `LeaderMove` 後的重測見文末附錄。
 
 `tools/bench_search`：從「70% 最佳手 / 30% 隨機安全手」的對局中抽 400 個「決策局面」
 （沒有立即勝，且選擇會影響勝負類別、或在敗局中影響抵抗長度）。

@@ -50,13 +50,14 @@ int popLsb(Bitboard& b);
 int popcount(Bitboard b);
 
 // How the "try" (トライ) is judged.
-//  AnyMove:    after ANY move of a side, if that side's Leader stands on the enemy
-//              back rank and is not attacked, that side wins.  This is what the
-//              reference tool (holodori pukapuka-guide-tool) implements.
-//  LeaderMove: only a Leader move that ends on the enemy back rank on an
-//              unattacked square wins (standard Dobutsu shogi / clausecker).
-// The two only differ in positions that arise after a blunder (a side left the
-// enemy Leader standing on its back rank without capturing it).
+//  LeaderMove (default, confirmed for the mobile game): a Leader move that ends on the
+//              enemy back rank wins at once if the opponent cannot capture the Leader
+//              with its next move (= standard Dobutsu shogi / clausecker).
+//  AnyMove:    after ANY move of a side, if that side's Leader stands on the enemy back
+//              rank unattacked, that side wins.  This is what the reference tool
+//              (holodori pukapuka-guide-tool) implements; kept for cross-validation.
+// The two only differ in positions that arise after a blunder (a side left the enemy
+// Leader standing on its back rank without capturing it).
 enum class TryRule : uint8_t { AnyMove = 0, LeaderMove = 1 };
 
 // Directions (dr, dc) in SELF's frame (forward = +dc).  The index is also the
@@ -67,7 +68,7 @@ extern const int DIR_DC[NUM_DIRS];
 
 struct Geometry {
   int cols = 0, rows = 0, n = 0;
-  TryRule tryRule = TryRule::AnyMove;
+  TryRule tryRule = TryRule::LeaderMove;
   Bitboard all = 0;
   Bitboard zone[2] = {0, 0};  // enemy back rank of each side (promotion / try zone)
   Bitboard attacks[2][NUM_TYPES][MAX_SQ] = {};
@@ -77,7 +78,7 @@ struct Geometry {
   int8_t mirror[MAX_SQ] = {};             // row mirror (r -> rows-1-r), a rule symmetry
 
   // Returns a cached geometry; throws std::invalid_argument for bad sizes.
-  static const Geometry& get(int cols, int rows, TryRule tr = TryRule::AnyMove);
+  static const Geometry& get(int cols, int rows, TryRule tr = TryRule::LeaderMove);
 
   int sq(int r, int c) const { return r * cols + c; }
   int rowOf(int s) const { return s / cols; }
@@ -160,7 +161,7 @@ class Position {
   //   rows are listed from row 0 (一) downward, each from col 1 (SELF home) to col N;
   //   uppercase = SELF, lowercase = OPP; L W D T G = Leader Whale Dolphin Turtle Golden;
   //   '.' (or a digit run) = empty; hand = letters (e.g. "WWd") or '-'; side = S or O.
-  static Position fromString(const std::string& s, TryRule tr = TryRule::AnyMove);
+  static Position fromString(const std::string& s, TryRule tr = TryRule::LeaderMove);
   std::string toString() const;
 
   void clear();

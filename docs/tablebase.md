@@ -4,6 +4,8 @@
 
 - 使用 [clausecker/dobutsu](https://github.com/clausecker/dobutsu) 的殘局表產生器與存取程式碼
   （已內含於 `tablebase/third_party/dobutsu/`，BSD 2-clause，散布時須保留 `COPYING`）。
+- **散布 `dobutsu.tb` 時**（例如附在 PC 版裡），請一併附上 `THIRD_PARTY_NOTICES.md`：
+  表是 clausecker 的程式產生的，而且讀表的程式本身就是 BSD 授權的程式碼。
 - 產生：`pukapuka gentb --out dobutsu.tb --threads 4`（本環境 4 執行緒約 **38 秒**；
   上游 `make dobutsu.tb` 結果相同）。Windows 原生 MSVC 不支援產生（需 pthread barrier），
   請用 WSL / MinGW 產生，或直接拷貝產生好的檔案（檔案與平台無關）。
@@ -39,10 +41,13 @@
   不需要額外鏡射（表內部會做）。
 - 棋子：カメ/金カメ → ヒヨコ槽 0,1（金カメ設 promotion bit）；イルカ → キリン槽 2,3；
   クジラ → ゾウ槽 4,5；先手リーダー → 槽 6、後手 → 槽 7。持駒 = `IN_HAND | owner`。
-- **規則差異處理**：clausecker 的局面定義排除了「Lion 站在敵方底線上」的局面
-  （`position_valid()` 直接判為不合法），而且它的トライ只算 Lion 走進底線。這類局面只會在
-  對手犯錯之後出現。`probe()` 遇到時改用我們自己的規則往下搜尋（遞迴、最多 8 層），
-  解不出來就回傳「不適用」（實測 1,000,000 個隨機局面中 0 個）。
+- **表外局面**：clausecker 的局面定義排除了「Lion 站在敵方底線上」的局面
+  （`position_valid()` 直接判為不合法）。在本遊戲的規則（`TryRule::LeaderMove`）下，這種局面只會
+  在對手犯錯之後出現：リーダー走進底線時被攻擊、但對手沒有吃掉它。`probe()` 遇到時改用我們自己的
+  規則往下搜尋（遞迴、最多 8 層）。若因為リーダー可以一直停在底線而解不出來，就回傳「不適用」。
+  CLI 這時會自動退回 alpha-beta，並標示 approximate。
+  實測：純隨機對局的 1,000,000 個局面中約 3%（29,718）屬於這種情況；從近似最佳對局取樣時，
+  這種局面幾乎不會出現。
 
 ## 介面
 
