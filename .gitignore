@@ -1,0 +1,10 @@
+build/
+build-*/
+runs/
+*.tb
+*.tb.xz
+__pycache__/
+*.egg-info/
+training/build/
+.pytest_cache/
+*.onnx

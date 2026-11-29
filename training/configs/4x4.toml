@@ -1,0 +1,30 @@
+# 4x4 game (4 columns x 4 rows; each side: 2 Dolphin, Whale, Leader, 2 Turtle).
+board = "4x4"
+out_dir = "runs/4x4"
+
+[model]
+blocks = 6
+channels = 96
+
+[selfplay]
+slots = 512
+pipelines = 2
+simulations = 300
+dirichlet_alpha = 0.25
+temperature_plies = 16
+random_opening_plies = 2
+max_plies = 400
+
+[train]
+iterations = 300
+games_per_iteration = 2048
+batch_size = 512
+lr = 1e-3
+sample_reuse = 4.0
+replay_window = 800000
+min_replay = 40000
+eval_every = 5
+eval_games = 64
+eval_simulations = 300
+eval_alphabeta_nodes = 50000
+export_every = 10

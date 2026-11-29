@@ -1,0 +1,196 @@
+"""Evaluation: arena games (vs alpha-beta / random / tablebase / another network) and,
+on the 3x4 board, accuracy against the exact tablebase.
+
+    pk-eval --checkpoint runs/4x3/checkpoints/latest.pt --vs alphabeta --games 100
+    pk-eval --checkpoint runs/4x3/checkpoints/latest.pt --tb dobutsu.tb --tb-positions 2000
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from typing import Any
+
+import numpy as np
+import torch
+
+from . import core
+from .checkpoint import load_model
+from .config import Config
+from .model import PVNet
+from .selfplay import NetEvaluator, _Engine, make_mcts_config, pick_device, run_engines
+
+CONTROLLERS = {
+    "alphabeta": core.Controller.ALPHABETA,
+    "random": core.Controller.RANDOM,
+    "tablebase": core.Controller.TABLEBASE,
+}
+
+
+def arena(model: PVNet, cfg: Config, opponent: Any, games: int, device: torch.device, simulations: int | None = None,
+          ab_nodes: int = 20000, tb: Any = None, seed: int = 7) -> dict[str, Any]:
+    """Plays `games` games (half with the model as SELF/先手, half as OPP/後手).
+
+    `opponent` is "alphabeta", "random", "tablebase" or another PVNet."""
+    ev = NetEvaluator(model, device, cfg.train.amp)
+    ev_opp = NetEvaluator(opponent, device, cfg.train.amp) if isinstance(opponent, torch.nn.Module) else None
+    sp = cfg.selfplay
+    engines = []
+    for model_side in (core.SELF, core.OPP):
+        mc = make_mcts_config(sp, selfplay=False)
+        if simulations:
+            mc.simulations = simulations
+        mc.random_opening_plies = 2  # small opening diversity so that games differ
+        mc.alphabeta_nodes = ab_nodes
+        if ev_opp is None:
+            mc.set_controller(1 - model_side, CONTROLLERS[opponent])
+        e = _Engine(cfg.cols, cfg.rows, max(1, min(games // 2, 256)), mc, seed + model_side)
+        if tb is not None:
+            e.b.set_tablebase(tb)
+        e.b.set_game_limit(games // 2)
+        e.b.start_selfplay()
+        engines.append(e)
+
+    def route(i, slot_ids, sides):
+        model_side = (core.SELF, core.OPP)[i]
+        mine = np.nonzero(sides == model_side)[0]
+        theirs = np.nonzero(sides != model_side)[0]
+        return [(mine, ev), (theirs, ev_opp)] if ev_opp is not None else [(np.arange(len(sides)), ev)]
+
+    run_engines(engines, ev, route=route)
+    out: dict[str, Any] = {}
+    total = np.zeros(3, int)
+    for i, name in enumerate(("as_self", "as_opp")):
+        recs = engines[i].b.pop_games()
+        sign = 1 if i == 0 else -1
+        w = sum(1 for r in recs if r["result"] * sign > 0)
+        l = sum(1 for r in recs if r["result"] * sign < 0)
+        d = len(recs) - w - l
+        out[name] = {"win": w, "draw": d, "loss": l, "avg_plies": float(np.mean([r["plies"] for r in recs])) if recs else 0}
+        total += (w, d, l)
+    n = max(1, total.sum())
+    out["score"] = float((total[0] + 0.5 * total[1]) / n)
+    return out
+
+
+def sample_tb_positions(tb: Any, n: int, seed: int = 3) -> list[tuple[Any, list[int], list[dict]]]:
+    """Decision positions from noisy near-optimal games (same procedure as tools/bench_search)."""
+    rng = np.random.default_rng(seed)
+    out = []
+    while len(out) < n:
+        p = core.Position.initial(4, 3)
+        keys = [p.key]
+        for _ in range(120):
+            an = tb.analyze(p)
+            if not an:
+                break
+            best = an[0]
+            decision = (not p.has_immediate_win()) and (an[-1]["wdl"] != best["wdl"] or (best["wdl"] < 0 and an[-1]["plies"] != best["plies"]))
+            if decision and rng.random() < 0.25:
+                out.append((p.copy(), list(keys), an))
+                if len(out) >= n:
+                    break
+            if rng.random() < 0.7:
+                pool = [x["move"] for x in an if x["wdl"] == best["wdl"]]
+            else:
+                pool = []
+                for x in an:
+                    c = p.copy()
+                    if c.play(x["move"]) == 0 and not c.has_immediate_win():
+                        pool.append(x["move"])
+                pool = pool or [best["move"]]
+            m = pool[rng.integers(len(pool))]
+            if p.play(m) != 0:
+                break
+            keys.append(p.key)
+    return out
+
+
+def _move_value(an: list[dict], move) -> dict:
+    for x in an:
+        if x["move"] == move:
+            return x
+    raise KeyError("move not found")
+
+
+def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, device: torch.device,
+                       simulations: list[int] = (0, 200), seed: int = 3) -> dict[str, Any]:
+    """wdl_ok: chosen move keeps the theoretical result; dtm_opt: DTM-optimal;
+    value_ok: sign of the value head agrees with the tablebase (|v|<1/3 = draw)."""
+    if cfg.cols != 4 or cfg.rows != 3:
+        raise ValueError("tablebase accuracy is only available for the 4x3 board")
+    data = sample_tb_positions(tb, positions, seed)
+    ev = NetEvaluator(model, device, cfg.train.amp)
+    x = np.stack([core.encode(p, keys.count(p.key) - 1) for p, keys, _ in data]).astype(np.float32)
+    logits, values = ev(x)
+    res: dict[str, Any] = {"positions": len(data)}
+    vok = 0
+    for i, (p, keys, an) in enumerate(data):
+        wdl = tb.probe(p)[0]
+        v = values[i]
+        pred = 1 if v > 1 / 3 else (-1 if v < -1 / 3 else 0)
+        vok += pred == wdl
+    res["value_ok"] = vok / len(data)
+    for sims in simulations:
+        if sims == 0:
+            chosen = []
+            for i, (p, keys, an) in enumerate(data):
+                mask = core.legal_mask(p)
+                a = int(np.argmax(np.where(mask > 0, logits[i], -np.inf)))
+                chosen.append(core.action_to_move(p, a))
+        else:
+            mc = make_mcts_config(cfg.selfplay, selfplay=False)
+            mc.simulations = sims
+            chosen = [None] * len(data)
+            chunk = 256
+            for start in range(0, len(data), chunk):
+                part = data[start:start + chunk]
+                e = _Engine(4, 3, len(part), mc, seed)
+                for j, (p, keys, _) in enumerate(part):
+                    e.b.set_root(j, p, keys)
+                run_engines([e], ev)
+                for j in range(len(part)):
+                    st = e.b.root_stats(j)
+                    chosen[start + j] = st["moves"][int(np.argmax(st["visits"]))]
+        wok = dtm = 0
+        resist = []
+        for (p, keys, an), m in zip(data, chosen):
+            mv = _move_value(an, m)
+            wok += mv["wdl"] == an[0]["wdl"]
+            dtm += mv["wdl"] == an[0]["wdl"] and mv["plies"] == an[0]["plies"]
+            if an[0]["wdl"] < 0:
+                resist.append(mv["plies"] / an[0]["plies"])
+        key = "policy" if sims == 0 else f"mcts{sims}"
+        res[f"{key}_wdl_ok"] = wok / len(data)
+        res[f"{key}_dtm_opt"] = dtm / len(data)
+        if resist:
+            res[f"{key}_resistance"] = float(np.mean(resist))
+    return res
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--checkpoint", required=True)
+    ap.add_argument("--vs", default="", help="alphabeta | random | tablebase | <other checkpoint.pt>")
+    ap.add_argument("--games", type=int, default=100)
+    ap.add_argument("--sims", type=int, default=200)
+    ap.add_argument("--ab-nodes", type=int, default=20000)
+    ap.add_argument("--tb", default="", help="dobutsu.tb for 4x3 accuracy metrics / tablebase opponent")
+    ap.add_argument("--tb-positions", type=int, default=1000)
+    ap.add_argument("--device", default="auto")
+    args = ap.parse_args(argv)
+    device = pick_device(args.device)
+    model, cfg = load_model(args.checkpoint, device)
+    tb = core.Tablebase(args.tb) if args.tb else None
+    report: dict[str, Any] = {}
+    if args.vs:
+        opp: Any = args.vs
+        if args.vs.endswith(".pt"):
+            opp, _ = load_model(args.vs, device)
+        report["arena"] = arena(model, cfg, opp, args.games, device, args.sims, args.ab_nodes, tb)
+    if tb is not None and cfg.cols == 4 and cfg.rows == 3:
+        report["tablebase"] = tablebase_accuracy(model, cfg, tb, args.tb_positions, device, [0, args.sims])
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()
