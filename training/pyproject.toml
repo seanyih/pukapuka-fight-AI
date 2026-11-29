@@ -18,6 +18,7 @@ pk-train = "pukapuka_az.train:main"
 pk-eval = "pukapuka_az.evaluate:main"
 pk-export = "pukapuka_az.export:main"
 pk-bench = "pukapuka_az.bench:main"
+pk-distill = "pukapuka_az.distill:main"
 
 [tool.scikit-build]
 wheel.packages = ["pukapuka_az"]

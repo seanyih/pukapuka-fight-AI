@@ -2,7 +2,7 @@
 // each run their own search tree; leaf evaluations are collected into one batch so the
 // network can be run on the GPU once per round:
 //
-//     while (...) { n = mcts.gather(features, ...); <run net>; mcts.scatter(logits, values, n); }
+//     while (...) { n = mcts.gather(features, ...); <run net>; mcts.scatter(logits, values, n, movesLeft); }
 //
 // Modes:
 //   * self-play: slots play complete games, producing training samples
@@ -56,6 +56,12 @@ struct MctsConfig {
   int alphaBetaTimeMs = 0;
   bool tablebaseDtmOptimal = true;  // false: random among result-preserving moves
   int threads = 0;                  // CPU threads for gather/scatter (0 = all; needs OpenMP)
+  // moves-left utility (needs a network with a moves-left head): when a child's value is
+  // clearly decided (|Q| > movesLeftThreshold), prefer shorter lines when winning and longer
+  // lines when losing:  Q += -sign(Q) * w * movesLeftWeight * tanh((M_child - M_ref) / movesLeftScale)
+  float movesLeftWeight = 0.1f;     // 0 = off
+  float movesLeftThreshold = 0.5f;
+  float movesLeftScale = 20.0f;     // plies
 };
 
 struct TrainingSample {
@@ -64,6 +70,7 @@ struct TrainingSample {
   float value = 0;                      // final result from the side to move's view
   float rootQ = 0;                      // search value at the root
   int ply = 0;
+  float movesLeft = 0;                  // plies from this position to the end of the game
 };
 
 struct GameRecord {
@@ -80,7 +87,9 @@ struct RootStats {
   std::vector<int> visits;
   std::vector<float> q;      // from the root side to move's point of view
   std::vector<float> prior;
+  std::vector<float> movesLeft;  // average estimated plies left after each move
   float rootValue = 0;       // average value from the root side to move's view
+  float rootMovesLeft = 0;   // average estimated plies left from the root
   int totalVisits = 0;
 };
 
@@ -117,7 +126,8 @@ class BatchMcts {
   // check finished()).
   int gather(float* features, int* slotIds, int* rootSides, int maxBatch);
   // logits: [n, numActions]; values: [n] in [-1, 1] from the leaf side to move's view.
-  void scatter(const float* logits, const float* values, int n);
+  // movesLeft: [n] estimated plies to the end of the game (may be null = no moves-left head).
+  void scatter(const float* logits, const float* values, int n, const float* movesLeft = nullptr);
 
   bool finished() const;  // no active slot left (game limit reached / analysis done)
   std::vector<TrainingSample> popSamples();
@@ -134,7 +144,7 @@ class BatchMcts {
   void beginMove(Slot& s);
   void advance(Slot& s);    // run selections until the slot waits for an evaluation
   bool selectLeaf(Slot& s);  // true: a leaf needs evaluation
-  void backup(Slot& s, float leafValue);
+  void backup(Slot& s, float leafValue, float leafMovesLeft);
   void expand(Slot& s, int node, const Position& pos, const float* logits);
   void finishMove(Slot& s);
   void playMove(Slot& s, const Move& m);

@@ -36,6 +36,10 @@ class SelfPlayConfig:
     repetition_draw: int = 3
     random_opening_plies: int = 2
     reuse_tree: bool = True
+    # moves-left utility in the search (prefer fast wins / long resistance), see docs/encoding.md
+    moves_left_weight: float = 0.1   # 0 = off
+    moves_left_threshold: float = 0.5
+    moves_left_scale: float = 20.0
 
 
 @dataclass
@@ -49,6 +53,7 @@ class TrainConfig:
     replay_window: int = 400_000     # samples kept in the replay buffer
     min_replay: int = 20_000         # do not train before this many samples
     value_loss_weight: float = 1.0
+    moves_left_loss_weight: float = 0.1
     mirror_augmentation: bool = True
     amp: bool = True                 # fp16 autocast on CUDA
     device: str = "auto"             # auto | cuda | cpu

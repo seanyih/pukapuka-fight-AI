@@ -86,6 +86,10 @@ crossval/run_all.sh build dobutsu.tb [參考工具 index.html 或 URL] [clauseck
 - 多執行緒 MCTS：1 與 4 執行緒在相同種子下產生完全相同的對局與樣本（每個 slot 有獨立亂數）；
   對 alpha-beta / 求解表對手的 1,500 局壓力測試無錯誤。本環境單核心樹搜尋（假網路）約 68 萬模擬/秒，
   3 執行緒約 157 萬。
+- moves-left head：舊 checkpoint（無此 head）與舊 replay 檔可直接續訓（head 自動補上）；
+  ONNX 有 4 個輸出（`pukapuka-pvnet-2`）。MCTS 加成的效果見 docs/encoding.md。
+- 3x4 蒸餾（`pk-distill`）：CPU 上 0.1M 參數模型 4 個 chunk（各 3 萬局面）後，
+  policy `wdl_ok` 0.94、MCTS32 `wdl_ok` 0.967、value 0.897。
 - 正式訓練的模型品質數據需在使用者的 GPU 上訓練後才有。
 
 ## 6. 尚未完成 / 待量測
