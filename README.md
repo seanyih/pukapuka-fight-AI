@@ -15,6 +15,7 @@
 | GUI、網頁版、AlphaZero 推理整合 | ⏳ 下一階段 |
 
 各項驗證數據見 [docs/validation.md](docs/validation.md)。
+GUI / 前端開發者請看 [docs/ENGINE_API.md](docs/ENGINE_API.md)（三種解法引擎的入口、資料結構、呼叫方式）。
 
 > 命名注意：程式中棋盤寫作 `欄x列`。遊戲的「3x4」= `4x3`（4 欄 × 3 列，與參考工具「橫4 × 縱3」相同），
 > 「4x4」= `4x4`。
