@@ -1,0 +1,23 @@
+# Tiny run to check that everything works (a few minutes on CPU).
+board = "4x3"
+out_dir = "runs/smoke"
+
+[model]
+blocks = 2
+channels = 32
+
+[selfplay]
+slots = 64
+simulations = 32
+
+[train]
+iterations = 3
+games_per_iteration = 64
+batch_size = 128
+min_replay = 100
+eval_every = 3
+eval_games = 8
+eval_simulations = 32
+eval_alphabeta_nodes = 2000
+export_every = 3
+tb_positions = 50
