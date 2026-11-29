@@ -1,0 +1,170 @@
+"""AlphaZero training loop: self-play -> replay buffer -> SGD -> checkpoint -> evaluation.
+
+    pk-train --config configs/4x3.toml
+    pk-train --config configs/4x4.toml --set train.iterations=300 --set selfplay.simulations=400
+
+Re-running the same command resumes from <out_dir>/checkpoints/latest.pt.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import shutil
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+from . import core
+from .checkpoint import load_checkpoint, save_checkpoint
+from .config import Config, load_config
+from .model import PVNet, count_parameters
+from .replay import ReplayBuffer
+from .selfplay import pick_device, selfplay
+
+
+def wdl_targets(z: np.ndarray) -> np.ndarray:
+    t = np.ones(len(z), np.int64)  # draw
+    t[z > 0.5] = 0
+    t[z < -0.5] = 2
+    return t
+
+
+def train_steps(model: PVNet, opt: torch.optim.Optimizer, scaler, buf: ReplayBuffer, steps: int, cfg: Config,
+                perm: np.ndarray, rng: np.random.Generator, device: torch.device) -> dict[str, float]:
+    model.train()
+    tc = cfg.train
+    amp = tc.amp and device.type == "cuda"
+    tot_p = tot_v = tot_acc = 0.0
+    for _ in range(steps):
+        b = buf.sample(tc.batch_size, rng)
+        x, pi, z = b["planes"], b["policy"], b["value"]
+        if tc.mirror_augmentation:
+            flip = rng.random(len(z)) < 0.5
+            if flip.any():
+                x = x.copy()
+                pi = pi.copy()
+                x[flip] = x[flip][:, :, ::-1, :]
+                mirrored = np.empty_like(pi[flip])
+                mirrored[:, perm] = pi[flip]
+                pi[flip] = mirrored
+        xt = torch.from_numpy(np.ascontiguousarray(x)).to(device, non_blocking=True)
+        pit = torch.from_numpy(pi).to(device, non_blocking=True)
+        zt = torch.from_numpy(wdl_targets(z)).to(device, non_blocking=True)
+        with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
+            logits, wdl = model(xt)
+        p_loss = -(pit * F.log_softmax(logits.float(), dim=1)).sum(1).mean()
+        v_loss = F.cross_entropy(wdl.float(), zt)
+        loss = p_loss + tc.value_loss_weight * v_loss
+        opt.zero_grad(set_to_none=True)
+        scaler.scale(loss).backward()
+        scaler.step(opt)
+        scaler.update()
+        tot_p += p_loss.item()
+        tot_v += v_loss.item()
+        tot_acc += (wdl.argmax(1) == zt).float().mean().item()
+    model.eval()
+    n = max(1, steps)
+    return {"policy_loss": tot_p / n, "value_loss": tot_v / n, "value_acc": tot_acc / n, "steps": steps}
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", default=None, help="TOML config file (training/configs/*.toml)")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override, e.g. train.lr=5e-4")
+    ap.add_argument("--fresh", action="store_true", help="ignore an existing checkpoint in out_dir")
+    args = ap.parse_args(argv)
+    cfg = load_config(args.config, args.set)
+    out = Path(cfg.out_dir)
+    (out / "checkpoints").mkdir(parents=True, exist_ok=True)
+    (out / "config.json").write_text(json.dumps(cfg.to_dict(), indent=2))
+    device = pick_device(cfg.train.device)
+    torch.manual_seed(cfg.train.seed)
+    rng = np.random.default_rng(cfg.train.seed)
+
+    model = PVNet(cfg.cols, cfg.rows, cfg.model).to(device)
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg.train.lr, weight_decay=cfg.train.weight_decay)
+    scaler = torch.amp.GradScaler(device.type, enabled=cfg.train.amp and device.type == "cuda")
+    buf = ReplayBuffer(cfg.train.replay_window)
+    start = 0
+    latest = out / "checkpoints" / "latest.pt"
+    if latest.exists() and not args.fresh:
+        st = load_checkpoint(latest, device)
+        model.load_state_dict(st["model"])
+        if st.get("optimizer"):
+            opt.load_state_dict(st["optimizer"])
+        for g in opt.param_groups:
+            g["lr"], g["weight_decay"] = cfg.train.lr, cfg.train.weight_decay
+        start = st["iteration"] + 1
+        buf.load(out / "replay.npz")
+        print(f"resumed from {latest} (iteration {st['iteration']}, {len(buf)} samples in replay)")
+    print(f"board {cfg.board}, model {count_parameters(model):,} parameters, device {device}")
+
+    perm = core.mirror_permutation(cfg.cols, cfg.rows)
+    tb = None
+    if cfg.train.tablebase and cfg.cols == 4 and cfg.rows == 3:
+        tb = core.Tablebase(cfg.train.tablebase)
+    log = open(out / "log.jsonl", "a")
+    for it in range(start, cfg.train.iterations):
+        t0 = time.time()
+        res = selfplay(model, cfg, cfg.train.games_per_iteration, device, seed=cfg.train.seed * 100003 + it)
+        buf.add(res.samples)
+        games = res.games
+        n_new = len(res.samples.get("value", []))
+        rec = {
+            "iteration": it,
+            "games": len(games),
+            "samples": n_new,
+            "replay": len(buf),
+            "avg_plies": float(np.mean([g["plies"] for g in games])) if games else 0.0,
+            "self_wins": sum(g["result"] > 0 for g in games),
+            "opp_wins": sum(g["result"] < 0 for g in games),
+            "draws": sum(g["result"] == 0 for g in games),
+            "selfplay_s": round(res.seconds, 1),
+            "sims_per_s": round(res.simulations / max(res.seconds, 1e-9)),
+        }
+        if len(buf) >= cfg.train.min_replay:
+            steps = math.ceil(n_new * cfg.train.sample_reuse / cfg.train.batch_size)
+            t1 = time.time()
+            rec.update(train_steps(model, opt, scaler, buf, steps, cfg, perm, rng, device))
+            rec["train_s"] = round(time.time() - t1, 1)
+        save_checkpoint(latest, model, cfg, it, opt)
+        if (it + 1) % 10 == 0:
+            shutil.copy(latest, out / "checkpoints" / f"iter_{it + 1:04d}.pt")
+        buf.save(out / "replay.npz")
+
+        if cfg.train.eval_every and (it + 1) % cfg.train.eval_every == 0:
+            from .evaluate import arena, tablebase_accuracy
+            rec["vs_alphabeta"] = arena(model, cfg, "alphabeta", cfg.train.eval_games, device, cfg.train.eval_simulations,
+                                        cfg.train.eval_alphabeta_nodes)
+            if tb is not None:
+                rec["tablebase"] = tablebase_accuracy(model, cfg, tb, cfg.train.tb_positions, device, [0, cfg.train.eval_simulations])
+        if cfg.train.export_every and (it + 1) % cfg.train.export_every == 0:
+            try:
+                from .export import export_onnx
+                (out / "onnx").mkdir(exist_ok=True)
+                export_onnx(model, cfg, out / "onnx" / f"model_{it + 1:04d}.onnx")
+                shutil.copy(out / "onnx" / f"model_{it + 1:04d}.onnx", out / "onnx" / "latest.onnx")
+                shutil.copy(out / "onnx" / f"model_{it + 1:04d}.json", out / "onnx" / "latest.json")
+            except Exception as e:  # ONNX export is optional
+                rec["export_error"] = str(e)
+        rec["iteration_s"] = round(time.time() - t0, 1)
+        log.write(json.dumps(rec) + "\n")
+        log.flush()
+        msg = (f"[it {it}] games {rec['games']} (S {rec['self_wins']} / O {rec['opp_wins']} / D {rec['draws']}, "
+               f"{rec['avg_plies']:.1f} plies) samples {n_new} replay {len(buf)} {rec['sims_per_s']} sims/s")
+        if "policy_loss" in rec:
+            msg += f" | loss p {rec['policy_loss']:.3f} v {rec['value_loss']:.3f}"
+        if "vs_alphabeta" in rec:
+            msg += f" | vs AB score {rec['vs_alphabeta']['score']:.2f}"
+        if "tablebase" in rec:
+            t = rec["tablebase"]
+            msg += f" | TB policy {t['policy_wdl_ok']:.3f} mcts {t.get(f'mcts{cfg.train.eval_simulations}_wdl_ok', 0):.3f}"
+        print(msg, flush=True)
+
+
+if __name__ == "__main__":
+    main()
