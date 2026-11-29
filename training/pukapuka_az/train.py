@@ -35,7 +35,7 @@ import torch.nn.functional as F
 from . import core
 from .checkpoint import load_checkpoint, save_checkpoint
 from .config import Config, load_config
-from .model import PVNet, count_parameters
+from .model import ML_SCALE, PVNet, count_parameters, load_weights
 from .replay import ReplayBuffer
 from .selfplay import SelfPlayRunner, pick_device
 
@@ -48,14 +48,16 @@ def wdl_targets(z: np.ndarray) -> np.ndarray:
 
 
 def train_steps(model: PVNet, opt: torch.optim.Optimizer, scaler, buf: ReplayBuffer, steps: int, cfg: Config,
-                perm: np.ndarray, rng: np.random.Generator, device: torch.device) -> dict[str, float]:
+                perm: np.ndarray, rng: np.random.Generator, device: torch.device, scheduler=None) -> dict[str, float]:
     model.train()
     tc = cfg.train
     amp = tc.amp and device.type == "cuda"
-    tot_p = tot_v = tot_acc = 0.0
+    tot_p = tot_v = tot_acc = tot_ml = 0.0
     for _ in range(steps):
         b = buf.sample(tc.batch_size, rng)
         x, pi, z = b["planes"], b["policy"], b["value"]
+        mlt = torch.from_numpy(b["moves_left"].astype(np.float32) / ML_SCALE).to(device, non_blocking=True)
+        mlm = torch.from_numpy(b["moves_left_mask"].astype(np.float32)).to(device, non_blocking=True)
         if tc.mirror_augmentation:
             flip = rng.random(len(z)) < 0.5
             if flip.any():
@@ -69,20 +71,26 @@ def train_steps(model: PVNet, opt: torch.optim.Optimizer, scaler, buf: ReplayBuf
         pit = torch.from_numpy(pi).to(device, non_blocking=True)
         zt = torch.from_numpy(wdl_targets(z)).to(device, non_blocking=True)
         with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
-            logits, wdl = model(xt)
+            logits, wdl, ml = model(xt)
         p_loss = -(pit * F.log_softmax(logits.float(), dim=1)).sum(1).mean()
         v_loss = F.cross_entropy(wdl.float(), zt)
-        loss = p_loss + tc.value_loss_weight * v_loss
+        ml_err = F.huber_loss(ml.float() / ML_SCALE, mlt, reduction="none", delta=1.0)
+        ml_loss = (ml_err * mlm).sum() / mlm.sum().clamp(min=1.0)
+        loss = p_loss + tc.value_loss_weight * v_loss + tc.moves_left_loss_weight * ml_loss
         opt.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
         scaler.step(opt)
         scaler.update()
+        if scheduler is not None:
+            scheduler.step()
+        tot_ml += ml_loss.item()
         tot_p += p_loss.item()
         tot_v += v_loss.item()
         tot_acc += (wdl.argmax(1) == zt).float().mean().item()
     model.eval()
     n = max(1, steps)
-    return {"policy_loss": tot_p / n, "value_loss": tot_v / n, "value_acc": tot_acc / n, "steps": steps}
+    return {"policy_loss": tot_p / n, "value_loss": tot_v / n, "value_acc": tot_acc / n, "moves_left_loss": tot_ml / n,
+            "steps": steps}
 
 
 TB_METRIC_VERSION = 2
@@ -161,9 +169,11 @@ def main(argv: list[str] | None = None) -> None:
     latest = out / "checkpoints" / "latest.pt"
     if latest.exists() and not args.fresh:
         st = load_checkpoint(latest, device)
-        model.load_state_dict(st["model"])
-        if st.get("optimizer"):
+        missing = load_weights(model, st["model"])
+        if st.get("optimizer") and not missing:
             opt.load_state_dict(st["optimizer"])
+        elif missing:
+            print("checkpoint has no moves-left head: it is added now (optimizer state restarted)")
         for g in opt.param_groups:
             g["lr"], g["weight_decay"] = cfg.train.lr, cfg.train.weight_decay
         start = st["iteration"] + 1

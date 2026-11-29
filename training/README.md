@@ -93,6 +93,26 @@ python -c "from pukapuka_az import core; core.Tablebase.generate('dobutsu.tb', 8
 pk-train --config training/configs/4x3.toml --set train.tablebase=dobutsu.tb
 ```
 
+### 3x4 的另一條路：直接從求解表學（蒸餾，建議用於網頁版 3x4 模型）
+
+3x4 已有精確解，網路可以直接學「標準答案」，不需要自我對弈：
+
+```bash
+pk-distill --tb dobutsu.tb --config training/configs/4x3.toml --out runs/4x3-distill
+```
+
+- 每個 chunk 會從帶雜訊的對局中產生 20 萬個新局面，並用求解表標上答案：
+  - 價值：精確的勝 / 和 / 負。
+  - 策略：贏的局面偏向最快勝；和局平均分給守和的手；輸的局面偏向最長抵抗，並加權
+    「對手只有少數正確應手」的手（等 CPU 失誤）。
+  - 剩餘手數：精確值。
+- 每個 chunk 後用與 `pk-train` 相同的求解表指標評估，輸出同樣的 `checkpoints/best.pt`、`onnx/best.onnx`。
+  `train.patience` 次沒進步、跑滿 `--chunks`，或放 `STOP` 檔就停。
+- 參考：本環境 CPU 上，0.1M 參數的小模型 13 秒（4 個 3 萬局面的 chunk）就達到
+  policy `wdl_ok` 0.94、MCTS 0.967。在 GPU 上用預設模型應能高出許多。
+- `pk-train`（自我對弈）的結果仍然有價值：可以量測純 AlphaZero 與標準答案的差距，
+  作為訓練 4x4 之前的驗證。
+
 ### 4x4
 
 ```bash
@@ -138,7 +158,7 @@ pk-train --config training/configs/4x4.toml
 | `games`, `samples`, `avg_plies` | 這次迭代的自我對弈量與平均手數 |
 | `self_wins`, `opp_wins`, `draws` | 自我對弈結果（3x4 理論上後手必勝，訓練後期 `opp_wins` 應偏多） |
 | `sims_per_s` | MCTS 模擬速度 |
-| `policy_loss`, `value_loss`, `value_acc` | 訓練損失 |
+| `policy_loss`, `value_loss`, `value_acc`, `moves_left_loss` | 訓練損失 |
 | `vs_alphabeta.score` | 對 alpha-beta（固定節點數）的得分率，0–1 |
 | `tablebase.policy_wdl_ok` | （3x4）網路 policy 第一選擇維持理論結果的比例。只算「有某一手會改變結果」的局面；敗局裡每一手都「維持敗局」，不計入 |
 | `tablebase.*_wdl_ok_all` | 同上，但包含所有局面（舊版的 wdl_ok，數字會偏高） |
@@ -162,6 +182,8 @@ pk-train --config training/configs/4x4.toml
 | `train.sample_reuse` | 4 | 4 | 每個新樣本平均被訓練幾次 |
 | `train.replay_window` | 400k | 800k | 重播緩衝區大小 |
 | `train.lr` | 1e-3 | 1e-3 | AdamW 學習率 |
+| `selfplay.moves_left_weight` | 0.1 | 0.1 | moves-left 加成：贏時選短、輸時選長（見 docs/encoding.md），0 = 關閉 |
+| `train.moves_left_loss_weight` | 0.1 | 0.1 | moves-left head 的損失權重 |
 | `train.eval_every` | 5 | 5 | 每幾次迭代評估一次（對 alpha-beta、3x4 求解表、最佳模型） |
 | `train.patience` | 8 | 8 | 連續幾次評估沒進步就停止（0 = 不停） |
 | `train.gate_games` / `gate_threshold` | 100 / 0.55 | 100 / 0.55 | 對最佳模型的對戰局數 / 升級門檻 |
@@ -273,6 +295,7 @@ training/
     model.py     策略/價值雙頭殘差網路（WDL value head）
     selfplay.py  驅動 C++ BatchMcts 的連續自我對弈
     bench.py     硬體基準測試（pk-bench）
+    distill.py   3x4 從求解表蒸餾（pk-distill）
     replay.py    重播緩衝區
     train.py     主訓練迴圈（pk-train）、最佳模型選擇、停止條件
     evaluate.py  對戰評估、3x4 求解表準確率（pk-eval）

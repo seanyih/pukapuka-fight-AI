@@ -127,7 +127,7 @@ def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, devic
     data = sample_tb_positions(tb, positions, seed)
     ev = NetEvaluator(model, device, cfg.train.amp)
     x = np.stack([core.encode(p, keys.count(p.key) - 1) for p, keys, _ in data]).astype(np.float32)
-    logits, values = ev(x)
+    logits, values, _ = ev(x)
     res: dict[str, Any] = {"positions": len(data)}
     vok = 0
     for i, (p, keys, an) in enumerate(data):

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-KEYS = ("planes", "policy", "value", "root_q", "ply")
+KEYS = ("planes", "policy", "value", "moves_left", "moves_left_mask")
 
 
 class ReplayBuffer:
@@ -16,9 +16,21 @@ class ReplayBuffer:
     def __len__(self) -> int:
         return 0 if not self.data else len(self.data["value"])
 
+    @staticmethod
+    def _complete(samples: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+        n = len(samples["value"])
+        out = {k: samples[k] for k in KEYS if k in samples}
+        if "moves_left" not in out:  # e.g. replay files written before the moves-left head
+            out["moves_left"] = np.zeros(n, np.float32)
+            out["moves_left_mask"] = np.zeros(n, np.float32)
+        elif "moves_left_mask" not in out:
+            out["moves_left_mask"] = np.ones(n, np.float32)
+        return out
+
     def add(self, samples: dict[str, np.ndarray]) -> None:
         if not samples or len(samples["value"]) == 0:
             return
+        samples = self._complete(samples)
         if not self.data:
             self.data = {k: samples[k].copy() for k in KEYS}
         else:
@@ -39,4 +51,4 @@ class ReplayBuffer:
     def load(self, path: Path) -> None:
         if path.exists():
             with np.load(path) as z:
-                self.data = {k: z[k] for k in KEYS}
+                self.data = self._complete({k: z[k] for k in z.files})
