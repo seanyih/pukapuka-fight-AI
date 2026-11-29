@@ -11,6 +11,7 @@ A <name>.json with the metadata is written next to the model.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 from pathlib import Path
 
@@ -35,7 +36,7 @@ class _Wrapper(torch.nn.Module):
 
 
 def export_onnx(model: PVNet, cfg: Config, path: Path, fp16: bool = False, verify: bool = True) -> Path:
-    model = model.cpu().eval()
+    model = copy.deepcopy(model).cpu().eval()  # never move the caller's (training) model
     w = _Wrapper(model).eval()
     dummy = torch.zeros(1, core.NUM_PLANES, cfg.rows, cfg.cols)
     kwargs = dict(input_names=["planes"], output_names=["policy_logits", "wdl_logits", "value"],

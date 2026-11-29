@@ -9,6 +9,7 @@
 #include "pukapuka/core.hpp"
 #include "pukapuka/mcts.hpp"
 #include "pukapuka/nn.hpp"
+#include "pukapuka/notices.h"
 #include "pukapuka/search.hpp"
 #include "pukapuka/tablebase.hpp"
 
@@ -29,6 +30,11 @@ PYBIND11_MODULE(_core, m) {
   m.attr("NUM_PLANES") = nn::NUM_PLANES;
   m.attr("SELF") = int(SELF);
   m.attr("OPP") = int(OPP);
+  m.def("licenses", []() {
+    return std::string("pukapuka-fight-AI\n=================\n") + PK_PROJECT_LICENSE +
+           "\nBundled third-party code: clausecker/dobutsu (BSD-2-Clause)\n"
+           "==========================================================\n" + PK_DOBUTSU_COPYING;
+  }, "License texts of this package and of the bundled clausecker/dobutsu code.");
 
   py::class_<Move>(m, "Move")
       .def(py::init<>())
@@ -46,9 +52,9 @@ PYBIND11_MODULE(_core, m) {
 
   py::class_<Position>(m, "Position")
       .def_static("initial", [](int cols, int rows, const std::string& tr) { return Position::initial(Geometry::get(cols, rows, parseTryRule(tr))); },
-                  py::arg("cols") = 4, py::arg("rows") = 3, py::arg("try_rule") = "any")
+                  py::arg("cols") = 4, py::arg("rows") = 3, py::arg("try_rule") = "leader")
       .def_static("from_string", [](const std::string& s, const std::string& tr) { return Position::fromString(s, parseTryRule(tr)); },
-                  py::arg("s"), py::arg("try_rule") = "any")
+                  py::arg("s"), py::arg("try_rule") = "leader")
       .def("to_string", &Position::toString)
       .def("__str__", &Position::toString)
       .def("__repr__", [](const Position& p) { return "Position('" + p.toString() + "')"; })

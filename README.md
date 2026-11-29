@@ -93,7 +93,11 @@ build/pukapuka play --start 4x3 --tb dobutsu.tb
 
 ## 授權與素材
 
-- `tablebase/third_party/dobutsu/`：© Robert Clausecker，BSD 2-clause（見該目錄 `COPYING`），
-  散布時（含二進位）須保留版權聲明與免責聲明。
+- 本專案程式碼：MIT（`LICENSE`）。
+- `tablebase/third_party/dobutsu/`：© Robert Clausecker，BSD 2-clause。這段程式碼會被編進
+  `pukapuka` CLI 與 Python 套件（`pukapuka_az._core`）。**散布原始碼或二進位檔（含 PC 版、wheel、
+  產生的 `dobutsu.tb`）時，都必須附上 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)**。
+  - `pukapuka licenses` 與 `python -c "import pukapuka_az; print(pukapuka_az.licenses())"` 會印出全文。
+  - `cmake --install` 會把授權文字安裝到 `share/doc/`，Python wheel 也內含這些檔案。
 - 參考工具（holodori-tools/pukapuka-guide-tool）的原始碼**未**收錄在本 repo；交叉驗證腳本在執行時才從網路讀取。
-- 棋子圖片（imgur）原作者與授權不明，正式散布前需確認或改用自製圖（GUI 階段處理）。
+- 棋子圖片（imgur）原作者與授權不明；使用者正在洽詢授權或改用自製圖（GUI 階段處理）。

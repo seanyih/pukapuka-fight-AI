@@ -99,6 +99,7 @@ pk-train --config training/configs/4x3.toml --set train.tablebase=dobutsu.tb
 pk-train --config training/configs/4x4.toml
 ```
 
+- **會自動停止**（見第 7 節），不需要盯著；
 - 中斷後**重下同一個指令就會從 `runs/<board>/checkpoints/latest.pt` 續訓**（`--fresh` 從頭開始）。
 - 任何設定都可用 `--set 區段.鍵=值` 覆寫，例如 `--set selfplay.simulations=400 --set train.iterations=500`。
 
@@ -117,15 +118,18 @@ pk-train --config training/configs/4x4.toml
 
 | 檔案 | 內容 |
 | --- | --- |
+| `checkpoints/best.pt` | **目前最佳模型**（見第 7 節） |
 | `checkpoints/latest.pt` | 最新的網路 + optimizer + 設定（續訓用） |
 | `checkpoints/iter_0010.pt`, … | 每 10 次迭代的快照 |
-| `onnx/latest.onnx` + `latest.json` | 給 PC / 網頁版推理的模型與中繼資料（編碼見 `docs/encoding.md`） |
+| `onnx/best.onnx` + `best.json` | 最佳模型的 ONNX（給 PC / 網頁版推理；編碼見 `docs/encoding.md`） |
+| `onnx/latest.onnx` + `latest.json` | 最新模型的 ONNX |
 | `onnx/model_0010.onnx`, … | 每 `export_every` 次迭代的匯出 |
 | `log.jsonl` | 每次迭代一行 JSON（見下表） |
+| `best.json` | 最佳模型是第幾次迭代、指標、連續幾次沒進步 |
 | `replay.npz` | 重播緩衝區（續訓用，可刪） |
 | `config.json` | 實際使用的完整設定 |
 
-**訓練完請把以下檔案傳回給我**：`onnx/latest.onnx`、`onnx/latest.json`、`log.jsonl`、`checkpoints/latest.pt`。
+**訓練完請把以下檔案傳回給我**：`onnx/best.onnx`、`onnx/best.json`、`checkpoints/best.pt`、`best.json`、`log.jsonl`。
 
 `log.jsonl` 欄位：
 
@@ -139,6 +143,9 @@ pk-train --config training/configs/4x4.toml
 | `tablebase.policy_wdl_ok` | （3x4）網路 policy 第一選擇維持理論結果的比例 |
 | `tablebase.mcts200_wdl_ok`, `..._dtm_opt`, `..._resistance` | （3x4）加上 MCTS 後的同樣指標、DTM 最佳率、敗局抵抗長度 |
 | `tablebase.value_ok` | （3x4）value head 勝/和/負判斷正確率 |
+| `vs_best.score` | 對目前最佳模型的得分率（沒有求解表時用來決定是否升級） |
+| `new_best` | 這次評估是否產生新的最佳模型 |
+| `stopped` | 自動停止時的原因（最後一行） |
 
 ## 6. 主要設定
 
@@ -153,29 +160,56 @@ pk-train --config training/configs/4x4.toml
 | `train.sample_reuse` | 4 | 4 | 每個新樣本平均被訓練幾次 |
 | `train.replay_window` | 400k | 800k | 重播緩衝區大小 |
 | `train.lr` | 1e-3 | 1e-3 | AdamW 學習率 |
-| `train.eval_every` | 5 | 5 | 每幾次迭代評估一次（對 alpha-beta、3x4 求解表） |
+| `train.eval_every` | 5 | 5 | 每幾次迭代評估一次（對 alpha-beta、3x4 求解表、最佳模型） |
+| `train.patience` | 8 | 8 | 連續幾次評估沒進步就停止（0 = 不停） |
+| `train.gate_games` / `gate_threshold` | 100 / 0.55 | 100 / 0.55 | 對最佳模型的對戰局數 / 升級門檻 |
+| `train.target_tb_wdl_ok` | 0 | — | 3x4：達到這個 MCTS wdl_ok 就停止（0 = 不用） |
 
-## 7. 評估與匯出（手動）
+## 7. 自動評估、最佳模型與停止條件
+
+每 `train.eval_every`（預設 5）次迭代自動評估一次，結果寫進 `log.jsonl`，並維護「目前最佳模型」：
+
+| 情況 | 「最佳」的判定 |
+| --- | --- |
+| 3x4 且有設定 `train.tablebase` | 固定的一組 `tb_positions` 個求解表局面上，`MCTS wdl_ok + 0.1 × MCTS dtm_opt` 創新高 |
+| 其他情況（4x4，或沒有求解表的 3x4） | 與目前的 `best.pt` 對戰 `gate_games` 局（各半先後手），得分率 ≥ `gate_threshold`（0.55） |
+
+每次評估也會與 alpha-beta 對戰（`vs_alphabeta.score`），只用來監控，不參與最佳模型判定。
+
+新的最佳模型會存成 `checkpoints/best.pt` 與 `onnx/best.onnx` + `best.json`；狀態記在 `best.json`。
+
+**訓練在以下任一情況會自動結束：**
+
+1. 跑滿 `train.iterations` 次迭代。
+2. 連續 `train.patience`（預設 8）次評估都沒有產生新的最佳模型。
+   預設 eval_every=5，相當於 40 次迭代沒有進步。設 0 = 不使用這個條件。
+3. （3x4 + 求解表）MCTS `wdl_ok` ≥ `train.target_tb_wdl_ok`（預設 0 = 不使用）。
+4. 在 `runs/<board>/` 放一個名為 `STOP` 的檔案。目前這次迭代跑完就會停下，`STOP` 會自動刪除。
+
+直接按 Ctrl+C 也安全：checkpoint 與 replay 都是原子寫入，重下同一指令就能續訓（只損失進行中的那次迭代）。
+如果想在自動停止之後繼續訓練，把 `train.patience` 調大（或設 0）再重下指令即可。
+
+## 8. 手動評估與匯出
 
 ```bash
-pk-eval --checkpoint runs/4x3/checkpoints/latest.pt --tb dobutsu.tb --tb-positions 2000
+pk-eval --checkpoint runs/4x3/checkpoints/best.pt --tb dobutsu.tb --tb-positions 2000
 ```
 
 ```bash
-pk-eval --checkpoint runs/4x4/checkpoints/latest.pt --vs alphabeta --games 200 --ab-nodes 50000
+pk-eval --checkpoint runs/4x4/checkpoints/best.pt --vs alphabeta --games 200 --ab-nodes 50000
 ```
 
 ```bash
-pk-eval --checkpoint runs/4x4/checkpoints/latest.pt --vs runs/4x4/checkpoints/iter_0100.pt --games 200
+pk-eval --checkpoint runs/4x4/checkpoints/best.pt --vs runs/4x4/checkpoints/iter_0100.pt --games 200
 ```
 
 ```bash
-pk-export --checkpoint runs/4x4/checkpoints/latest.pt --out model_4x4.onnx
+pk-export --checkpoint runs/4x4/checkpoints/best.pt --out model_4x4.onnx
 ```
 
 `--vs` 可用 `alphabeta`、`random`、`tablebase`（3x4，需 `--tb`）或另一個 `.pt`。
 
-## 8. 時間與效能（估計，需實測）
+## 9. 時間與效能（估計，需實測）
 
 - 本環境（4 核 CPU、無 GPU）冒煙測試：小網路約 1.2–1.5 萬模擬/秒，瓶頸是 CPU 推理。
 - 在 4070 Ti 上瓶頸預期會轉到 C++ 樹搜尋（目前每個 pipeline 單執行緒）。若 `sims_per_s`
@@ -183,7 +217,7 @@ pk-export --checkpoint runs/4x4/checkpoints/latest.pt --out model_4x4.onnx
 - 粗估：3x4 一次迭代（2048 局 × 約 40 手 × 200 模擬 ≈ 1600 萬次模擬）數分鐘；150 次迭代約半天。
   4x4 約為數倍。**這些都是估計值**，請以 `log.jsonl` 的實測為準，並把結果傳回給我調整。
 
-## 9. 目錄結構
+## 10. 目錄結構
 
 ```
 training/
@@ -194,7 +228,7 @@ training/
     model.py     策略/價值雙頭殘差網路（WDL value head）
     selfplay.py  驅動 C++ BatchMcts 的自我對弈
     replay.py    重播緩衝區
-    train.py     主訓練迴圈（pk-train）
+    train.py     主訓練迴圈（pk-train）、最佳模型選擇、停止條件
     evaluate.py  對戰評估、3x4 求解表準確率（pk-eval）
     export.py    ONNX 匯出（pk-export）
     checkpoint.py

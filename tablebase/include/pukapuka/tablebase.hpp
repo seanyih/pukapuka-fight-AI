@@ -40,7 +40,7 @@ struct TbMoveInfo {
 // Returns false if the position is not representable (wrong size, piece set other than
 // 1 Leader + 2 Whale + 2 Dolphin + 2 Turtle per game in total, ...).
 bool toClausecker(const Position& p, cs_pos* out);
-Position fromClausecker(const cs_pos& c, TryRule tr = TryRule::AnyMove);
+Position fromClausecker(const cs_pos& c, TryRule tr = TryRule::LeaderMove);
 
 class Tablebase3x4 {
  public:

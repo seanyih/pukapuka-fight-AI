@@ -4,6 +4,20 @@
     pk-train --config configs/4x4.toml --set train.iterations=300 --set selfplay.simulations=400
 
 Re-running the same command resumes from <out_dir>/checkpoints/latest.pt.
+
+Every `train.eval_every` iterations the model is evaluated and compared with the best
+model so far (checkpoints/best.pt, onnx/best.onnx):
+  * 4x3 with `train.tablebase`: exact metric = MCTS wdl_ok + 0.1 * MCTS dtm_opt on a fixed
+    set of tablebase positions (higher is better);
+  * otherwise: an arena match against best.pt; the new model is promoted if it scores
+    >= `train.gate_threshold` over `train.gate_games` games.
+Training stops by itself when
+  * `train.iterations` is reached, or
+  * `train.patience` evaluations in a row did not produce a new best model, or
+  * (4x3 + tablebase) MCTS wdl_ok >= `train.target_tb_wdl_ok` (if > 0), or
+  * a file named STOP exists in out_dir (checked after every iteration; it is removed).
+Ctrl+C is also safe: checkpoint and replay files are written atomically, so the run can be
+resumed (only the unfinished iteration is lost).
 """
 from __future__ import annotations
 
@@ -71,6 +85,42 @@ def train_steps(model: PVNet, opt: torch.optim.Optimizer, scaler, buf: ReplayBuf
     return {"policy_loss": tot_p / n, "value_loss": tot_v / n, "value_acc": tot_acc / n, "steps": steps}
 
 
+def evaluate_and_select(model: PVNet, cfg: Config, it: int, device: torch.device, tb, best: dict, out: Path) -> dict:
+    """Evaluates the current model, updates `best` (in place) and best.pt / best.onnx."""
+    from .checkpoint import load_model
+    from .evaluate import arena, tablebase_accuracy
+    tc = cfg.train
+    rec: dict = {}
+    rec["vs_alphabeta"] = arena(model, cfg, "alphabeta", tc.eval_games, device, tc.eval_simulations, tc.eval_alphabeta_nodes)
+    best_pt = out / "checkpoints" / "best.pt"
+    if tb is not None:
+        t = tablebase_accuracy(model, cfg, tb, tc.tb_positions, device, [0, tc.eval_simulations])
+        rec["tablebase"] = t
+        metric = t[f"mcts{tc.eval_simulations}_wdl_ok"] + 0.1 * t[f"mcts{tc.eval_simulations}_dtm_opt"]
+        improved = not best_pt.exists() or best.get("metric") is None or metric > best["metric"]
+    else:
+        metric = None
+        if best_pt.exists():
+            best_model, _ = load_model(best_pt, device)
+            rec["vs_best"] = arena(model, cfg, best_model, tc.gate_games, device, tc.eval_simulations)
+            improved = rec["vs_best"]["score"] >= tc.gate_threshold
+        else:
+            improved = True
+    rec["new_best"] = bool(improved)
+    if improved:
+        shutil.copy(out / "checkpoints" / "latest.pt", best_pt)
+        best.update({"iteration": it, "metric": metric, "evals_since_best": 0})
+        try:
+            from .export import export_onnx
+            (out / "onnx").mkdir(exist_ok=True)
+            export_onnx(model, cfg, out / "onnx" / "best.onnx")
+        except Exception as e:  # ONNX export is optional
+            rec["export_error"] = str(e)
+    else:
+        best["evals_since_best"] = best.get("evals_since_best", 0) + 1
+    return rec
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=None, help="TOML config file (training/configs/*.toml)")
@@ -108,6 +158,10 @@ def main(argv: list[str] | None = None) -> None:
     if cfg.train.tablebase and cfg.cols == 4 and cfg.rows == 3:
         tb = core.Tablebase(cfg.train.tablebase)
     log = open(out / "log.jsonl", "a")
+    best_file = out / "best.json"
+    best = json.loads(best_file.read_text()) if best_file.exists() and not args.fresh else {}
+    best.setdefault("evals_since_best", 0)
+    stop_reason = ""
     for it in range(start, cfg.train.iterations):
         t0 = time.time()
         res = selfplay(model, cfg, cfg.train.games_per_iteration, device, seed=cfg.train.seed * 100003 + it)
@@ -137,11 +191,14 @@ def main(argv: list[str] | None = None) -> None:
         buf.save(out / "replay.npz")
 
         if cfg.train.eval_every and (it + 1) % cfg.train.eval_every == 0:
-            from .evaluate import arena, tablebase_accuracy
-            rec["vs_alphabeta"] = arena(model, cfg, "alphabeta", cfg.train.eval_games, device, cfg.train.eval_simulations,
-                                        cfg.train.eval_alphabeta_nodes)
-            if tb is not None:
-                rec["tablebase"] = tablebase_accuracy(model, cfg, tb, cfg.train.tb_positions, device, [0, cfg.train.eval_simulations])
+            rec.update(evaluate_and_select(model, cfg, it, device, tb, best, out))
+            best_file.write_text(json.dumps(best, indent=2))
+            tc = cfg.train
+            if tc.patience and best["evals_since_best"] >= tc.patience:
+                stop_reason = f"no new best model in {tc.patience} evaluations (best: iteration {best.get('iteration')})"
+            key = f"mcts{tc.eval_simulations}_wdl_ok"
+            if tc.target_tb_wdl_ok > 0 and rec.get("tablebase", {}).get(key, 0) >= tc.target_tb_wdl_ok:
+                stop_reason = f"target reached: {key} = {rec['tablebase'][key]:.3f} >= {tc.target_tb_wdl_ok}"
         if cfg.train.export_every and (it + 1) % cfg.train.export_every == 0:
             try:
                 from .export import export_onnx
@@ -163,7 +220,22 @@ def main(argv: list[str] | None = None) -> None:
         if "tablebase" in rec:
             t = rec["tablebase"]
             msg += f" | TB policy {t['policy_wdl_ok']:.3f} mcts {t.get(f'mcts{cfg.train.eval_simulations}_wdl_ok', 0):.3f}"
+        if "vs_best" in rec:
+            msg += f" | vs best {rec['vs_best']['score']:.2f}"
+        if "new_best" in rec:
+            msg += " | NEW BEST" if rec["new_best"] else f" | no improvement ({best['evals_since_best']}/{cfg.train.patience})"
+        stop_file = out / "STOP"
+        if stop_file.exists():
+            stop_file.unlink()
+            stop_reason = "STOP file found"
         print(msg, flush=True)
+        if stop_reason:
+            log.write(json.dumps({"iteration": it, "stopped": stop_reason}) + "\n")
+            log.flush()
+            print(f"training stopped: {stop_reason}. Best model: {out / 'checkpoints' / 'best.pt'}", flush=True)
+            break
+    else:
+        print(f"training finished ({cfg.train.iterations} iterations). Best model: {out / 'checkpoints' / 'best.pt'}")
 
 
 if __name__ == "__main__":
