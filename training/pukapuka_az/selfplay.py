@@ -22,7 +22,8 @@ def pick_device(name: str = "auto") -> torch.device:
 class NetEvaluator:
     """Runs a PVNet on numpy batches; submit() is asynchronous on CUDA."""
 
-    def __init__(self, model: PVNet, device: torch.device, amp: bool = True):
+    def __init__(self, model: PVNet, device: torch.device | str, amp: bool = True):
+        device = torch.device(device)
         self.model = model.to(device).eval()
         self.device = device
         self.amp = amp and device.type == "cuda"

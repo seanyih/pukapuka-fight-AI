@@ -147,6 +147,7 @@ class BatchMcts {
   std::vector<TrainingSample> samples_;
   std::vector<GameRecord> games_;
   const Tablebase3x4* tb_ = nullptr;
+  std::unique_ptr<Searcher> ab_;
   long gameLimit_ = -1;
   long gamesStarted_ = 0;
   long gamesFinished_ = 0;
