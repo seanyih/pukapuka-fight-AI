@@ -152,8 +152,9 @@ pk-train --config training/configs/4x4.toml
 | 鍵 | 3x4 預設 | 4x4 預設 | 說明 |
 | --- | --- | --- | --- |
 | `model.blocks` / `model.channels` | 4 / 64 | 6 / 96 | 殘差塊數 / 濾波器數（約 0.37M / 1.1M 參數） |
-| `selfplay.slots` | 512 | 512 | 同時進行的對局數 = 最大推理 batch。VRAM 不夠就調小 |
+| `selfplay.slots` | 2048 | 2048 | 同時進行的對局數；每次 GPU 推理的 batch = slots / pipelines |
 | `selfplay.pipelines` | 2 | 2 | 2 = CPU 樹搜尋與 GPU 推理重疊 |
+| `selfplay.threads` | 0 | 0 | 樹搜尋的 CPU 執行緒數（0 = 全部核心減一） |
 | `selfplay.simulations` | 200 | 300 | 每步 MCTS 模擬數 |
 | `selfplay.full_search_prob` | 1.0 | 1.0 | <1 啟用 playout-cap randomization（KataGo） |
 | `train.games_per_iteration` | 2048 | 2048 | 每次迭代的自我對弈局數 |
@@ -209,13 +210,56 @@ pk-export --checkpoint runs/4x4/checkpoints/best.pt --out model_4x4.onnx
 
 `--vs` 可用 `alphabeta`、`random`、`tablebase`（3x4，需 `--tb`）或另一個 `.pt`。
 
-## 9. 時間與效能（估計，需實測）
+## 9. 效能調整與時間估計
 
-- 本環境（4 核 CPU、無 GPU）冒煙測試：小網路約 1.2–1.5 萬模擬/秒，瓶頸是 CPU 推理。
-- 在 4070 Ti 上瓶頸預期會轉到 C++ 樹搜尋（目前每個 pipeline 單執行緒）。若 `sims_per_s`
-  偏低、GPU 使用率不到一半，可把 `selfplay.pipelines` 調到 3–4。
-- 粗估：3x4 一次迭代（2048 局 × 約 40 手 × 200 模擬 ≈ 1600 萬次模擬）數分鐘；150 次迭代約半天。
-  4x4 約為數倍。**這些都是估計值**，請以 `log.jsonl` 的實測為準，並把結果傳回給我調整。
+### 先量測：`pk-bench`
+
+```bash
+pk-bench --board 4x3
+```
+
+```bash
+pk-bench --board 4x4
+```
+
+它會印出兩件事：
+1. 各種模型大小 × batch 大小下，GPU 每秒能算幾個局面（含 CPU↔GPU 傳輸）。
+2. C++ 樹搜尋在你的 CPU 上的速度（用假網路，1 執行緒與全部執行緒）。
+
+### 怎麼調
+
+- **自我對弈速度 ≈ min(GPU 在 batch = `slots / pipelines` 時的 evals/s, CPU 樹搜尋 sims/s)**，
+  再扣掉 Python 每批的固定開銷。
+- 小網路的 batch 很小時，GPU「使用率 100%」只代表一直有 kernel 在跑，算力其實沒有用滿。
+  瓶頸是每批的固定開銷（kernel 啟動、同步），所以 **batch 越大越划算**。
+  預設 `slots = 2048`（每批 1024）。VRAM 夠的話可以試 4096。
+- 樹搜尋已多執行緒化（`selfplay.threads`，0 = 全部核心減一）。
+- 自我對弈現在是**連續**的：一次迭代結束時，還沒下完的對局會帶到下一次迭代，不再等最後幾局。
+  舊版每次迭代尾端的速度會掉到一半以下。
+- `games_per_iteration` 最好 ≥ `slots`。比 `slots` 小也能跑，只是每局會橫跨好幾次迭代。
+
+### 模型可以再大嗎？
+
+可以，而且在 batch 夠大時，模型變大的代價通常比參數量增加的比例小很多。請看 `pk-bench` 的表：
+選「batch = slots/pipelines 那一欄仍有足夠 evals/s」的最大模型。
+
+| 棋盤 | 預設 | 可以試 | 備註 |
+| --- | --- | --- | --- |
+| 4x3 | 4×64（0.37M） | 6×128（1.9M） | 先用預設跑完一次。若 `tablebase.mcts200_wdl_ok` 停在 98–99% 以下，再換大模型比較 |
+| 4x4 | 6×96（1.1M） | 8×128、10×128（約 2.5–3M） | 4x4 較複雜，比較值得加大 |
+
+網頁版的體積上限（約 20 MB）大約對應 fp16 下 10M 參數，以上都在範圍內。
+用 `--set model.blocks=6 --set model.channels=128` 改大小。模型大小不同時，要搭配 `--fresh`
+或新的 `out_dir`，舊 checkpoint 無法載入不同大小的模型。
+
+### 時間估計（粗估，請以 `log.jsonl` 實測為準）
+
+- 前幾次迭代每局只有 10–20 手；之後對局會變長（3x4 最佳對局約 78 手），
+  每次迭代的模擬數會從約 500 萬增加到 2000–3000 萬。
+- 舊版在 4070 Ti 上約 9 萬模擬/秒（含尾端），對應 3x4 每次迭代 1–5 分鐘，150 次約 4–10 小時。
+- 新版（連續自我對弈 + 大 batch + 多執行緒）預期快 2–4 倍，150 次約 1–4 小時。
+  通常會因 `patience` 提早停止。
+- 4x4：每局較長、模擬數較多（300），預期是 3x4 的 3–5 倍時間。
 
 ## 10. 目錄結構
 
@@ -226,7 +270,8 @@ training/
   pukapuka_az/
     config.py    設定 dataclass + TOML 載入
     model.py     策略/價值雙頭殘差網路（WDL value head）
-    selfplay.py  驅動 C++ BatchMcts 的自我對弈
+    selfplay.py  驅動 C++ BatchMcts 的連續自我對弈
+    bench.py     硬體基準測試（pk-bench）
     replay.py    重播緩衝區
     train.py     主訓練迴圈（pk-train）、最佳模型選擇、停止條件
     evaluate.py  對戰評估、3x4 求解表準確率（pk-eval）

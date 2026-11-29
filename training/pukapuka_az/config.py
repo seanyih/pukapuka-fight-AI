@@ -19,8 +19,9 @@ class ModelConfig:
 
 @dataclass
 class SelfPlayConfig:
-    slots: int = 512                 # games played in parallel (= max NN batch)
+    slots: int = 2048                # games played in parallel (NN batch = slots / pipelines)
     pipelines: int = 2               # 2 = overlap CPU tree search with GPU inference
+    threads: int = 0                 # CPU threads for the tree search (0 = all cores but one)
     simulations: int = 200
     cpuct_init: float = 1.25
     cpuct_base: float = 19652.0

@@ -196,6 +196,7 @@ PYBIND11_MODULE(_core, m) {
       .def_readwrite("alphabeta_nodes", &MctsConfig::alphaBetaNodes)
       .def_readwrite("alphabeta_time_ms", &MctsConfig::alphaBetaTimeMs)
       .def_readwrite("tablebase_dtm_optimal", &MctsConfig::tablebaseDtmOptimal)
+      .def_readwrite("threads", &MctsConfig::threads)
       .def("set_controller", [](MctsConfig& c, int side, Controller ctl) { c.controller[side] = ctl; })
       .def("get_controller", [](const MctsConfig& c, int side) { return c.controller[side]; });
 
@@ -215,6 +216,7 @@ PYBIND11_MODULE(_core, m) {
       .def_property_readonly("games_started", &BatchMcts::gamesStarted)
       .def_property_readonly("games_finished", &BatchMcts::gamesFinished)
       .def_property_readonly("simulations", &BatchMcts::simulations)
+      .def_property_readonly("threads", &BatchMcts::threads)
       .def("gather", [](BatchMcts& b, py::array_t<float, py::array::c_style> feats, py::array_t<int32_t, py::array::c_style> slots,
                         py::array_t<int32_t, py::array::c_style> sides) {
         int maxBatch = int(std::min<py::ssize_t>(slots.size(), sides.size()));
