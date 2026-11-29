@@ -15,7 +15,9 @@
 #pragma once
 
 #include <cstdint>
+#include <atomic>
 #include <memory>
+#include <mutex>
 #include <random>
 #include <string>
 #include <vector>
@@ -53,6 +55,7 @@ struct MctsConfig {
   uint64_t alphaBetaNodes = 20000;
   int alphaBetaTimeMs = 0;
   bool tablebaseDtmOptimal = true;  // false: random among result-preserving moves
+  int threads = 0;                  // CPU threads for gather/scatter (0 = all; needs OpenMP)
 };
 
 struct TrainingSample {
@@ -121,13 +124,15 @@ class BatchMcts {
   std::vector<GameRecord> popGames();
   long gamesStarted() const { return gamesStarted_; }
   long gamesFinished() const { return gamesFinished_; }
-  uint64_t simulations() const { return totalSims_; }
+  uint64_t simulations() const { return totalSims_.load(); }
+  int threads() const;  // threads actually used (1 without OpenMP)
 
  private:
   struct Node;
   struct Slot;
   void startGame(Slot& s);
   void beginMove(Slot& s);
+  void advance(Slot& s);    // run selections until the slot waits for an evaluation
   bool selectLeaf(Slot& s);  // true: a leaf needs evaluation
   void backup(Slot& s, float leafValue);
   void expand(Slot& s, int node, const Position& pos, const float* logits);
@@ -151,7 +156,9 @@ class BatchMcts {
   long gameLimit_ = -1;
   long gamesStarted_ = 0;
   long gamesFinished_ = 0;
-  uint64_t totalSims_ = 0;
+  std::atomic<uint64_t> totalSims_{0};
+  std::mutex mu_;    // samples_, games_, game counters
+  std::mutex abMu_;  // shared alpha-beta searcher
   std::mt19937_64 rng_;
 };
 

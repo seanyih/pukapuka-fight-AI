@@ -3,6 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <mutex>
+
+#ifdef PK_HAVE_OPENMP
+#include <omp.h>
+#endif
 
 #include "pukapuka/search.hpp"
 #include "pukapuka/tablebase.hpp"
@@ -81,9 +86,13 @@ int BatchMcts::repetitions(const Slot& s, uint64_t key) const {
 // game flow
 // ---------------------------------------------------------------------------
 void BatchMcts::startGame(Slot& s) {
-  if (gameLimit_ >= 0 && gamesStarted_ >= gameLimit_) {
-    s.active = false;
-    return;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (gameLimit_ >= 0 && gamesStarted_ >= gameLimit_) {
+      s.active = false;
+      return;
+    }
+    gamesStarted_++;
   }
   for (int attempt = 0;; attempt++) {
     Position p = starts_.empty() ? Position::initial(*g_)
@@ -125,7 +134,6 @@ void BatchMcts::startGame(Slot& s) {
   s.root = -1;
   s.gameSamples.clear();
   s.sampleSides.clear();
-  gamesStarted_++;
   beginMove(s);
 }
 
@@ -217,17 +225,18 @@ void BatchMcts::playMove(Slot& s, const Move& m) {
 }
 
 void BatchMcts::endGame(Slot& s, int result, int reason) {
-  for (size_t i = 0; i < s.gameSamples.size(); i++) {
-    s.gameSamples[i].value = float(s.sampleSides[i] == SELF ? result : -result);
-    samples_.push_back(std::move(s.gameSamples[i]));
-  }
-  s.gameSamples.clear();
-  s.sampleSides.clear();
+  for (size_t i = 0; i < s.gameSamples.size(); i++) s.gameSamples[i].value = float(s.sampleSides[i] == SELF ? result : -result);
   s.rec.result = result;
   s.rec.plies = s.ply;
   s.rec.reason = reason;
-  games_.push_back(s.rec);
-  gamesFinished_++;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (auto& ts : s.gameSamples) samples_.push_back(std::move(ts));
+    games_.push_back(std::move(s.rec));
+    gamesFinished_++;
+  }
+  s.gameSamples.clear();
+  s.sampleSides.clear();
   s.nodes.clear();
   s.root = -1;
   startGame(s);
@@ -289,13 +298,13 @@ bool BatchMcts::externalMove(Slot& s) {
     }
   }
   if (m.isNull()) {  // alpha-beta (also the fallback for tablebase-incompatible positions)
-    if (!ab_) ab_ = std::make_unique<Searcher>(16);  // shared by all slots (single-threaded)
     SearchLimits lim;
     lim.maxNodes = cfg_.alphaBetaNodes;
     lim.timeMs = cfg_.alphaBetaTimeMs;
     lim.multiPV = 1;
-    SearchInfo info = ab_->search(s.pos, s.keys, lim);
-    m = info.best();
+    std::lock_guard<std::mutex> lock(abMu_);  // one searcher shared by all slots
+    if (!ab_) ab_ = std::make_unique<Searcher>(16);
+    m = ab_->search(s.pos, s.keys, lim).best();
   }
   s.nodes.clear();
   s.root = -1;
@@ -401,37 +410,59 @@ void BatchMcts::expand(Slot& s, int node, const Position& pos, const float* logi
   if (node == s.root) addNoise(s, node);
 }
 
+void BatchMcts::advance(Slot& s) {
+  if (!s.active || s.waiting) return;
+  if (!s.analysis)
+    for (int guard = 0; s.active && guard < 4 * std::max(1, cfg_.maxPlies) && externalMove(s); guard++) {
+    }
+  for (int guard = 0; s.active && !s.waiting && guard < 256; guard++) {
+    if (selectLeaf(s)) break;
+    if (!s.analysis)
+      while (s.active && cfg_.controller[s.pos.stm] != Controller::Mcts && externalMove(s)) {
+      }
+  }
+}
+
+int BatchMcts::threads() const {
+#ifdef PK_HAVE_OPENMP
+  return cfg_.threads > 0 ? cfg_.threads : std::max(1, omp_get_max_threads());
+#else
+  return 1;
+#endif
+}
+
 int BatchMcts::gather(float* features, int* slotIds, int* rootSides, int maxBatch) {
   pending_.clear();
   const int inputs = nn::numInputs(*g_);
-  int n = 0;
-  for (auto& sp : slots_) {
-    if (n >= maxBatch) break;
-    Slot& s = *sp;
-    if (!s.active || s.waiting) continue;
-    if (!s.analysis)
-      for (int guard = 0; s.active && guard < 4 * std::max(1, cfg_.maxPlies) && externalMove(s); guard++) {
-      }
-    for (int guard = 0; s.active && !s.waiting && guard < 256; guard++) {
-      if (selectLeaf(s)) break;
-      if (!s.analysis)
-        while (s.active && cfg_.controller[s.pos.stm] != Controller::Mcts && externalMove(s)) {
-        }
-    }
-    if (!s.active || !s.waiting) continue;
-    int prev = repetitions(s, s.leafPos.key) - 1;
-    nn::encode(s.leafPos, prev, features + size_t(n) * inputs);
-    slotIds[n] = s.id;
-    rootSides[n] = int(s.pos.stm);
-    pending_.push_back(s.id);
-    n++;
+  const int ns = int(slots_.size());
+  // phase 1 (parallel): run tree selection in every slot until it needs an evaluation
+#ifdef PK_HAVE_OPENMP
+#pragma omp parallel for schedule(dynamic, 4) num_threads(threads())
+#endif
+  for (int i = 0; i < ns; i++) advance(*slots_[i]);
+  // phase 2: collect waiting slots (also ones left over from a too small previous batch)
+  for (int i = 0; i < ns && int(pending_.size()) < maxBatch; i++)
+    if (slots_[i]->active && slots_[i]->waiting) pending_.push_back(i);
+  const int n = int(pending_.size());
+#ifdef PK_HAVE_OPENMP
+#pragma omp parallel for schedule(static) num_threads(threads())
+#endif
+  for (int k = 0; k < n; k++) {
+    Slot& s = *slots_[pending_[k]];
+    nn::encode(s.leafPos, repetitions(s, s.leafPos.key) - 1, features + size_t(k) * inputs);
+    slotIds[k] = s.id;
+    rootSides[k] = int(s.pos.stm);
   }
   return n;
 }
 
 void BatchMcts::scatter(const float* logits, const float* values, int n) {
   const int A = nn::numActions(*g_);
-  for (int i = 0; i < n && i < int(pending_.size()); i++) {
+  const int m = std::min(n, int(pending_.size()));
+#ifdef PK_HAVE_OPENMP
+#pragma omp parallel for schedule(dynamic, 4) num_threads(threads())
+#endif
+  for (int i = 0; i < m; i++) {
     Slot& s = *slots_[pending_[i]];
     if (!s.waiting) continue;
     s.waiting = false;
@@ -490,12 +521,14 @@ RootStats BatchMcts::rootStats(int slot) const {
 }
 
 std::vector<TrainingSample> BatchMcts::popSamples() {
+  std::lock_guard<std::mutex> lock(mu_);
   std::vector<TrainingSample> out;
   out.swap(samples_);
   return out;
 }
 
 std::vector<GameRecord> BatchMcts::popGames() {
+  std::lock_guard<std::mutex> lock(mu_);
   std::vector<GameRecord> out;
   out.swap(games_);
   return out;

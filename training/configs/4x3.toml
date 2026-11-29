@@ -1,5 +1,5 @@
 # 3x4 game (4 columns x 3 rows, standard Dobutsu shogi set-up).
-# Tuned for one RTX 4070 Ti class GPU; halve selfplay.slots on smaller GPUs.
+# Tuned for one RTX 4070 Ti class GPU; run `pk-bench` first and adjust selfplay.slots / model size.
 board = "4x3"
 out_dir = "runs/4x3"
 
@@ -8,8 +8,9 @@ blocks = 4
 channels = 64
 
 [selfplay]
-slots = 512
+slots = 2048        # parallel games; batch per GPU call = slots / pipelines
 pipelines = 2
+threads = 0          # CPU threads for the tree search, 0 = all cores but one
 simulations = 200
 dirichlet_alpha = 0.3
 temperature_plies = 12

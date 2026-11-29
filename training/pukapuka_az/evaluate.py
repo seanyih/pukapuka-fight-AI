@@ -17,7 +17,7 @@ from . import core
 from .checkpoint import load_model
 from .config import Config
 from .model import PVNet
-from .selfplay import NetEvaluator, _Engine, make_mcts_config, pick_device, run_engines
+from .selfplay import NetEvaluator, _Engine, default_threads, make_mcts_config, pick_device, run_engines
 
 CONTROLLERS = {
     "alphabeta": core.Controller.ALPHABETA,
@@ -41,6 +41,7 @@ def arena(model: PVNet, cfg: Config, opponent: Any, games: int, device: torch.de
             mc.simulations = simulations
         mc.random_opening_plies = 2  # small opening diversity so that games differ
         mc.alphabeta_nodes = ab_nodes
+        mc.threads = cfg.selfplay.threads or default_threads(1)
         if ev_opp is None:
             mc.set_controller(1 - model_side, CONTROLLERS[opponent])
         e = _Engine(cfg.cols, cfg.rows, max(1, min(games // 2, 256)), mc, seed + model_side)
@@ -140,6 +141,7 @@ def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, devic
         else:
             mc = make_mcts_config(cfg.selfplay, selfplay=False)
             mc.simulations = sims
+            mc.threads = cfg.selfplay.threads or default_threads(1)
             chosen = [None] * len(data)
             chunk = 256
             for start in range(0, len(data), chunk):
