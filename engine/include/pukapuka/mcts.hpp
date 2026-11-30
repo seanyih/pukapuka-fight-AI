@@ -49,6 +49,10 @@ struct MctsConfig {
   int maxPlies = 300;          // draw after this many plies
   int repetitionDraw = 3;      // draw at the N-th occurrence of a position
   int randomOpeningPlies = 0;  // play up to this many uniformly random moves at the start
+  // reduced set-ups (challenges with fewer pieces): with this probability a game starts with
+  // 0..reducedStartMaxRemove random non-Leader pieces removed from each side
+  float reducedStartProb = 0.0f;
+  int reducedStartMaxRemove = 2;
   bool reuseTree = true;
   // arena controllers per side (SELF, OPP) and their settings
   Controller controller[2] = {Controller::Mcts, Controller::Mcts};

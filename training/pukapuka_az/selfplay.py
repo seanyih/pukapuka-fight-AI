@@ -60,6 +60,9 @@ def make_mcts_config(sp: SelfPlayConfig, selfplay: bool = True) -> "core.MctsCon
     c.repetition_draw = sp.repetition_draw
     c.random_opening_plies = sp.random_opening_plies if selfplay else 0
     c.reuse_tree = sp.reuse_tree
+    if selfplay:
+        c.reduced_start_prob = sp.reduced_start_prob
+        c.reduced_start_max_remove = sp.reduced_start_max_remove
     c.moves_left_weight = sp.moves_left_weight
     c.moves_left_threshold = sp.moves_left_threshold
     c.moves_left_scale = sp.moves_left_scale
@@ -148,6 +151,8 @@ class SelfPlayRunner:
         self.engines = []
         for i in range(k):
             e = _Engine(cfg.cols, cfg.rows, max(1, sp.slots // k), mcfg, seed * 1000 + i)
+            if sp.start_positions:
+                e.b.set_start_positions(list(sp.start_positions))
             e.b.start_selfplay()  # no game limit
             self.engines.append(e)
         self.threads = self.engines[0].b.threads

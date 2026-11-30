@@ -36,6 +36,11 @@ class SelfPlayConfig:
     repetition_draw: int = 3
     random_opening_plies: int = 2
     reuse_tree: bool = True
+    # start positions: [] = the standard set-up.  List position strings (docs/rules.md) to
+    # train on challenge set-ups, e.g. ["4x4 D..d/LTtw/WTtl/D..d - S", "4x4 ...."]
+    start_positions: list = field(default_factory=list)
+    reduced_start_prob: float = 0.0  # share of games with random pieces removed (unknown challenges)
+    reduced_start_max_remove: int = 2  # up to this many non-Leader pieces removed per side
     # moves-left utility in the search (prefer fast wins / long resistance), see docs/encoding.md
     moves_left_weight: float = 0.1   # 0 = off
     moves_left_threshold: float = 0.5
@@ -65,6 +70,7 @@ class TrainConfig:
     # --- best model & automatic stopping (checked at every evaluation) ---
     gate_games: int = 100            # games vs the current best model (when no tablebase metric)
     gate_threshold: float = 0.55     # score needed to become the new best model
+    eval_opening_plies: int = 4      # random opening plies in evaluation matches (each opening played with both colours)
     patience: int = 8                # stop after this many evaluations without a new best (0 = never)
     target_tb_wdl_ok: float = 0.0    # 3x4 + tablebase: stop when MCTS wdl_ok reaches this (0 = off)
     tablebase: str = ""              # path to dobutsu.tb (3x4 only) for accuracy metrics
