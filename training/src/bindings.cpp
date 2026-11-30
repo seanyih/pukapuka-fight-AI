@@ -204,7 +204,8 @@ PYBIND11_MODULE(_core, m) {
   }, "dobutsu.tb (4x3) or *.pktb (generic) -> table object");
 
   m.def("tb_dataset", [](std::vector<const ExactOracle*> tables, long positions, uint64_t seed, int threads, float pSafe, float pRandom,
-                         int opening, float winT, float lossT, float trapW, std::vector<std::string> starts) {
+                         int opening, float winT, float lossT, float trapW, std::vector<std::string> starts,
+                         float randomStartProb) {
     TbDatasetConfig c;
     c.positions = positions;
     c.seed = seed;
@@ -216,6 +217,7 @@ PYBIND11_MODULE(_core, m) {
     c.lossTemperature = lossT;
     c.trapWeight = trapW;
     c.startPositions = starts;
+    c.randomStartProb = randomStartProb;
     TbDataset d;
     {
       py::gil_scoped_release rel;
@@ -241,6 +243,7 @@ PYBIND11_MODULE(_core, m) {
   }, py::arg("tables"), py::arg("positions") = 200000, py::arg("seed") = 1, py::arg("threads") = 0, py::arg("p_safe_random") = 0.25f,
      py::arg("p_random") = 0.05f, py::arg("random_opening_plies") = 4, py::arg("win_temperature") = 2.0f,
      py::arg("loss_temperature") = 4.0f, py::arg("trap_weight") = 2.0f, py::arg("start_positions") = std::vector<std::string>{},
+     py::arg("random_start_prob") = 0.0f,
      "Supervised training data from exact tables (planes, policy, value, moves_left, moves_left_mask). "
      "tables: list of Tablebase / GenericTablebase; games start from start_positions (default: 4x3 initial).");
 

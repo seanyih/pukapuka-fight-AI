@@ -39,8 +39,9 @@ int solveCpu(const Tables& T, std::vector<int8_t>& values, int threads, const Lo
 // CUDA solver (only when built with CUDA; returns -1 otherwise).
 int solveCuda(const Tables& T, std::vector<int8_t>& values, int device, const Logger& log);
 bool cudaAvailable();
-// values[32*w + j] = val for every set bit j of fresh[w] (multithreaded host helper).
-void applyFresh(std::vector<int8_t>& values, const uint32_t* fresh, uint64_t words, int8_t val);
+// values[32*(firstWord+w) + j] = val for every set bit j of fresh[w], w < words
+// (multithreaded host helper).
+void applyFresh(std::vector<int8_t>& values, const uint32_t* fresh, uint64_t words, int8_t val, uint64_t firstWord = 0);
 
 bool writeTable(const std::string& path, const Tables& T, const std::vector<int8_t>& values, int maxRound, std::string* err);
 
@@ -48,6 +49,10 @@ bool writeTable(const std::string& path, const Tables& T, const std::vector<int8
 uint64_t indexOf(const Tables& T, const Position& p);
 // Material of a position matches the table (and the board size / try rule do too).
 bool covers(const Tables& T, const Position& p);
+// Position (SELF to move) of a solver state.
+Position toPosition(const Tables& T, const State& s);
+// Material totals (Whale, Dolphin, Turtle incl. golden) of a position.
+void materialOf(const Position& p, int& whales, int& dolphins, int& turtles);
 inline TbValue toTbValue(int8_t e) {
   if (e > 0) return {1, 2 * e - 1};
   if (e < 0) return {-1, -2 * e};

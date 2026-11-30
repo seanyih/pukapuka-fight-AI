@@ -3,7 +3,9 @@
 // The int8 result (distance in rounds) is assembled on the host.
 #include <cuda_runtime.h>
 
+#include <algorithm>
 #include <chrono>
+#include <vector>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -85,6 +87,8 @@ int solveCuda(const Tables& T, std::vector<int8_t>& values, int device, const Lo
   }
   Tables* dT = nullptr;
   uint32_t *dSt = nullptr, *dFresh = nullptr, *hFresh = nullptr;
+  std::vector<uint32_t> pageable;  // fallback when pinned memory is not available (e.g. WSL2 limits)
+  bool pinned = false;
   unsigned long long* dCount = nullptr;
   PK_CUDA(cudaMalloc(&dT, sizeof(Tables)));
   PK_CUDA(cudaMemcpy(dT, &T, sizeof(Tables), cudaMemcpyHostToDevice));
@@ -92,7 +96,16 @@ int solveCuda(const Tables& T, std::vector<int8_t>& values, int device, const Lo
   PK_CUDA(cudaMemset(dSt, 0, statusWords * 4));
   PK_CUDA(cudaMalloc(&dFresh, words * 4));
   PK_CUDA(cudaMalloc(&dCount, sizeof(unsigned long long)));
-  PK_CUDA(cudaMallocHost(&hFresh, words * 4));
+  // results are copied back in chunks through a small staging buffer (pinned if possible)
+  const uint64_t chunkWords = std::min<uint64_t>(words, uint64_t(64) << 20);  // 256 MiB
+  if (cudaMallocHost(&hFresh, chunkWords * 4) == cudaSuccess) {
+    pinned = true;
+  } else {
+    cudaGetLastError();  // clear the error
+    pageable.resize(chunkWords);
+    hFresh = pageable.data();
+    if (log) log("note: pinned host memory unavailable, using pageable memory (slightly slower copies)");
+  }
   values.assign(T.total, 0);
   const int threads = 128;
   const int blocks = prop.multiProcessorCount * 8;
@@ -110,9 +123,12 @@ int solveCuda(const Tables& T, std::vector<int8_t>& values, int device, const Lo
       if (found) {
         mergeKernel<<<blocks, threads>>>(dSt, dFresh, words, statusWords, winPhase ? uint32_t(ST_WIN) : uint32_t(ST_LOSS));
         PK_CUDA(cudaGetLastError());
-        PK_CUDA(cudaMemcpy(hFresh, dFresh, words * 4, cudaMemcpyDeviceToHost));
         const int r = round < 127 ? round : 127;  // distance saturates beyond 127 rounds
-        applyFresh(values, hFresh, words, int8_t(winPhase ? r : -r));
+        for (uint64_t w0 = 0; w0 < words; w0 += chunkWords) {
+          const uint64_t nw = std::min(chunkWords, words - w0);
+          PK_CUDA(cudaMemcpy(hFresh, dFresh + w0, nw * 4, cudaMemcpyDeviceToHost));
+          applyFresh(values, hFresh, nw, int8_t(winPhase ? r : -r), w0);
+        }
       }
       newInRound += found;
       if (log) {
@@ -128,7 +144,7 @@ int solveCuda(const Tables& T, std::vector<int8_t>& values, int device, const Lo
   cudaFree(dSt);
   cudaFree(dFresh);
   cudaFree(dCount);
-  cudaFreeHost(hFresh);
+  if (pinned) cudaFreeHost(hFresh);
   return round - 1;
 }
 

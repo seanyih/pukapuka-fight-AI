@@ -86,6 +86,9 @@ build/pk-tbgen --board 4x4 --material W2D2T2 --out 4x4_W2D2T2.pktb --gpu --verif
 
 ## 5. 使用結果
 
+已求解並放在 repo 裡的表：`tables/`（子力組 B，xz 壓縮 52 MB），用 `python tables/unpack.py` 解壓。
+
+
 - CLI：`build/pukapuka analyze --pos "<局面>" --tb dobutsu.tb,4x4_W2D2T2.pktb,4x4_W2D4.pktb`
   - 有表覆蓋的局面會顯示 `tablebase (exact)`，其他局面退回 alpha-beta。
 - Python：`core.load_exact_table("4x4_W2D2T2.pktb")`（或 `core.GenericTablebase(path)`），

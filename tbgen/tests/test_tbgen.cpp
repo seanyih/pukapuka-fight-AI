@@ -13,15 +13,6 @@
 using namespace pk;
 using namespace pk::tbgen;
 
-static Position toPosition(const Tables& T, const State& s) {
-  Position p(Geometry::get(T.cols, T.rows, TryRule::LeaderMove));
-  for (int q = 0; q < T.n; q++)
-    if (s.sq[q]) p.put(q, s.sq[q]);
-  for (int side = 0; side < 2; side++)
-    for (int k = 0; k < KINDS; k++) p.setHand(Side(side), handType(k), s.hand[side][k]);
-  return p;
-}
-
 static int fails = 0;
 #define CHECK(c, ...) do { if (!(c)) { if (++fails <= 20) { std::printf("FAIL %s:%d: ", __FILE__, __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); } } } while (0)
 

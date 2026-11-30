@@ -1,8 +1,5 @@
-// The web build has no 3x4 tablebase (160 MB).  BatchMcts only refers to it for the
-// tablebase controller of arena games, which the web engine never uses.
+// The web build has no exact tables (the 3x4 tablebase is 160 MB).  BatchMcts refers to
+// tables only through the abstract pk::ExactOracle (for the tablebase controller of arena
+// games, which the web engine never uses), so nothing has to be stubbed any more; this
+// file is kept so that the build script does not change.
 #include "pukapuka/tablebase.hpp"
-
-namespace pk {
-bool Tablebase3x4::compatible(const Position&) { return false; }
-std::vector<TbMoveInfo> Tablebase3x4::analyze(const Position&, bool) const { return {}; }
-}  // namespace pk
