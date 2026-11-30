@@ -129,7 +129,20 @@ pk-train --config training/configs/4x4.toml
 - 未知挑戰局：`selfplay.reduced_start_prob = 0.3`、`selfplay.reduced_start_max_remove = 2`。
   30% 的對局在開始時，每方隨機拿掉 0–2 個非リーダー的子。
 
-評估與 gating 仍然只用標準開局。
+評估預設只用標準開局；用 `train.eval_start_positions` 把挑戰局也加入評估（見第 7 節）。
+
+例：已記錄的 4 子挑戰局（第 1 欄由一到四：クジラ、リーダー、イルカ、イルカ；第 4 欄點對稱）：
+
+```toml
+[selfplay]
+start_positions = ["4x4 D..d/LTtw/WTtl/D..d - S", "4x4 W..d/L..d/D..l/D..w - S"]
+reduced_start_prob = 0.3
+
+[train]
+eval_start_positions = ["4x4 D..d/LTtw/WTtl/D..d - S", "4x4 W..d/L..d/D..l/D..w - S"]
+```
+
+在既有的 6 子模型上直接加這些設定續訓即可（不需要 `--fresh`，模型大小不變）。
 
 - **會自動停止**（見第 7 節），不需要盯著；
 - 中斷後**重下同一個指令就會從 `runs/<board>/checkpoints/latest.pt` 續訓**（`--fresh` 從頭開始）。
@@ -220,6 +233,13 @@ pk-train --config training/configs/4x4.toml
 - 對戰是「成對開局」：每個隨機開局（`train.eval_opening_plies`，預設最多 4 手）都用兩種顏色各下一次，
   log 中的 `score_95` 是得分率的粗略 95% 區間。100 局大約 ±0.05，所以 0.55 的門檻只是「有點把握」。
   想要更穩：`train.gate_games=200`（區間約 ±0.035），或把 `train.patience` 調大到 12–16。
+- **最終 gate（沒有求解表的訓練，例如 4x4）**：訓練結束時自動執行。
+  - 候選者有兩個：`runner_up.pt`（上次升級以來 `vs_best` 最高、但沒達門檻的模型），以及 `latest.pt`。
+  - 各自與 `best.pt` 下 `train.final_gate_games`（預設 400）局成對開局的對戰。
+  - 得分 ≥ `train.final_gate_threshold`（預設 0.52）就取代 `best.pt` 與 `onnx/best.onnx`。
+  - 結果寫進 `final_gate.json`。用 Ctrl+C 中斷後，可以手動執行：`pk-final --run runs/4x4`。
+- `train.eval_start_positions = [...]`：評估對戰（vs alpha-beta、gating、最終 gate）使用的開局，
+  空 = 只用標準開局。若訓練了挑戰局，建議把標準開局與挑戰局都列進來。
 
 新的最佳模型會存成 `checkpoints/best.pt` 與 `onnx/best.onnx` + `best.json`；狀態記在 `best.json`。
 
