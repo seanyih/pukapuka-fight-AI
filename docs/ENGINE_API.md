@@ -49,8 +49,8 @@ cmake --build build -j
 | `runs/<board>/onnx/best.onnx` + `best.json` | trained networks (delivered by the model side) |
 
 Requirements: C++17, CMake ≥ 3.16. OpenMP is optional (multithreaded MCTS) and so is
-liblzma (`.tb.xz`). Plain C++ with no other dependencies. The engine has not been
-compiled to WebAssembly yet (see section 7).
+liblzma (`.tb.xz`). Plain C++ with no other dependencies. The WebAssembly build for the
+web GUI is in `web/wasm/` (see `web/README.md`).
 
 ---
 
@@ -582,7 +582,6 @@ list plus the network's best move and value.
   new process.
 - `Game` is not in the Python bindings.
 - No live per-depth callback in Python for alpha-beta.
-- No WASM build yet.
 - CLI text output uses fixed-width padding that misaligns Japanese names. Use `--json`.
 
 ---
