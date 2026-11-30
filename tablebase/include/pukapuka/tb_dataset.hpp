@@ -27,6 +27,10 @@ struct TbDatasetConfig {
   // games start from these positions (default: the 4x3 initial position); every start must
   // be covered by one of the oracles, and all starts must have the same board size
   std::vector<std::string> startPositions;
+  // share of games that start from a uniformly random position with the material of one of
+  // the start positions (any arrangement, pieces on the board or in hand), instead of a
+  // listed opening; makes the network cover openings it has never seen
+  float randomStartProb = 0.0f;
 };
 
 struct TbDataset {

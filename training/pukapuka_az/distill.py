@@ -4,10 +4,15 @@
     pk-distill --tb 4x4_W2D2T2.pktb,4x4_W2D4.pktb --config configs/4x4.toml --out runs/4x4-distill
 
 The board size comes from the config; games start from selfplay.start_positions (default:
-the 4x3 start), and every start position must be covered by one of the tables.
+the 4x3 start), and every start position must be covered by one of the tables.  With
+--random-starts 0.5 (default) half of the games instead start from a uniformly random
+position with the same material (any arrangement of the pieces, on the board or in hand),
+so the network also learns openings that are not listed.
 
 Instead of self-play, fresh chunks of positions are generated from noisy games and
 labelled with the tablebase:
+  * positions   from noisy games: 50% start at a listed opening, 50% at a random position of
+                the same material (--random-starts);
   * value       exact win / draw / loss;
   * policy      wins: fastest wins (soft); draws: the drawing moves; losses: the longest
                 resistance, preferring moves after which the opponent has few correct replies;
@@ -48,6 +53,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--chunk-size", type=int, default=200_000, help="positions per chunk")
     ap.add_argument("--passes", type=float, default=2.0, help="training passes over each chunk")
     ap.add_argument("--keep-chunks", type=int, default=3, help="chunks kept in the training window")
+    ap.add_argument("--random-starts", type=float, default=0.5,
+                    help="share of games starting from a uniformly random position of the same material "
+                         "(any arrangement) instead of a listed opening (default 0.5)")
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config, args.set)
@@ -84,7 +92,8 @@ def main(argv: list[str] | None = None) -> None:
     log = open(out / "log.jsonl", "a")
     for chunk in range(args.chunks):
         t0 = time.time()
-        data = core.tb_dataset(tables, args.chunk_size, seed=cfg.train.seed * 1000 + chunk, start_positions=starts)
+        data = core.tb_dataset(tables, args.chunk_size, seed=cfg.train.seed * 1000 + chunk, start_positions=starts,
+                               random_start_prob=args.random_starts)
         buf.add(data)
         t1 = time.time()
         steps = math.ceil(args.chunk_size * args.passes / cfg.train.batch_size)

@@ -55,7 +55,7 @@ target_link_libraries(pk_tablebase PUBLIC pk_engine pk_dobutsu)
 
 # --- batched MCTS (AlphaZero self-play / inference) -------------------------
 add_library(pk_mcts STATIC engine/src/mcts.cpp tablebase/src/tb_dataset.cpp)
-target_link_libraries(pk_mcts PUBLIC pk_tablebase)
+target_link_libraries(pk_mcts PUBLIC pk_tablebase pk_tbgen)
 # multithreaded self-play (one OpenMP loop over the game slots in gather/scatter)
 option(PK_WITH_OPENMP "Parallelise the batched MCTS with OpenMP" ON)
 if(PK_WITH_OPENMP)
