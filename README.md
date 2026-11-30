@@ -12,6 +12,7 @@
 | 3x4 完整求解表（可查詢，精確解） | ✅ `probe` / `analyze` 介面，與 clausecker 原程式 0 不一致 |
 | 4x4（及 3x4）Alpha-Beta 搜尋 | ✅ 迭代加深 PVS + Zobrist 置換表 + 靜態搜尋 + MultiPV |
 | AlphaZero 訓練套件 | ✅ `training/`（README 寫明輸入 / 輸出 / 依賴），已在 CPU 上端到端跑通 |
+| 4x4 挑戰局（每方 4 子）精確解 | ✅ `pk-tbgen`（CPU / CUDA）→ `docs/tbgen.md`；子力組 B 已實測求解 |
 | GUI、網頁版、AlphaZero 推理整合 | ⏳ 下一階段 |
 
 各項驗證數據見 [docs/validation.md](docs/validation.md)。

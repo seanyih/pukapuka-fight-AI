@@ -36,13 +36,29 @@ struct TbMoveInfo {
   int oppGoodReplies = 0;
 };
 
+// Anything that can give exact values: the 4x3 tablebase and generic *.pktb tables.
+class ExactOracle {
+ public:
+  virtual ~ExactOracle() = default;
+  // The oracle has a value for this position (board size, material, table loaded).
+  virtual bool covers(const Position& p) const = 0;
+  virtual std::optional<TbValue> probe(const Position& p) const = 0;
+  // All moves with their exact values, best first (see analyzeByProbe).
+  virtual std::vector<TbMoveInfo> analyze(const Position& p, bool replyStats = true) const = 0;
+};
+
+// Generic move analysis from probe(): every legal move with its value for the mover,
+// sorted fast wins > slow wins > draws > long losses > short losses; ties: fewer good
+// opponent replies first.  Empty if some successor cannot be probed.
+std::vector<TbMoveInfo> analyzeByProbe(const ExactOracle& o, const Position& p, bool replyStats);
+
 // Mapping between our Position (4 cols x 3 rows) and clausecker's struct position.
 // Returns false if the position is not representable (wrong size, piece set other than
 // 1 Leader + 2 Whale + 2 Dolphin + 2 Turtle per game in total, ...).
 bool toClausecker(const Position& p, cs_pos* out);
 Position fromClausecker(const cs_pos& c, TryRule tr = TryRule::LeaderMove);
 
-class Tablebase3x4 {
+class Tablebase3x4 : public ExactOracle {
  public:
   Tablebase3x4() = default;
   ~Tablebase3x4();
@@ -56,11 +72,12 @@ class Tablebase3x4 {
   static bool generate(const std::string& path, int threads);
 
   static bool compatible(const Position& p);
+  bool covers(const Position& p) const override { return loaded() && compatible(p); }
   // Value of a (non-terminal) position; nullopt if not covered (wrong piece set, or a rare
   // post-blunder position with a Leader on the enemy back rank that a short search cannot resolve).
-  std::optional<TbValue> probe(const Position& p) const;
+  std::optional<TbValue> probe(const Position& p) const override;
   // All moves with their exact values, best first (ties: more opponent mistakes possible first).
-  std::vector<TbMoveInfo> analyze(const Position& p, bool replyStats = true) const;
+  std::vector<TbMoveInfo> analyze(const Position& p, bool replyStats = true) const override;
   // Raw clausecker entry (for validation).
   int rawEntry(const Position& p) const;
 

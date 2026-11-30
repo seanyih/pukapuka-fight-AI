@@ -14,6 +14,7 @@
 #include "pukapuka/search.hpp"
 #include "pukapuka/tablebase.hpp"
 #include "pukapuka/tb_dataset.hpp"
+#include "pukapuka/tbgen_io.hpp"
 
 namespace py = pybind11;
 using namespace pk;
@@ -142,8 +143,32 @@ PYBIND11_MODULE(_core, m) {
   m.attr("SCORE_MATE") = SCORE_MATE;
   m.attr("SCORE_MATE_BOUND") = SCORE_MATE_BOUND;
 
-  // --- tablebase -----------------------------------------------------------------
-  py::class_<Tablebase3x4>(m, "Tablebase")
+  // --- exact tables (4x3 tablebase and generic *.pktb tables) ------------------------
+  auto analyzeToList = [](const std::vector<TbMoveInfo>& v) {
+    py::list out;
+    for (auto& x : v) {
+      py::dict d;
+      d["move"] = x.move;
+      d["wdl"] = x.value.wdl;
+      d["plies"] = x.value.plies;
+      d["opp_replies"] = x.oppReplies;
+      d["opp_good_replies"] = x.oppGoodReplies;
+      out.append(d);
+    }
+    return out;
+  };
+  py::class_<ExactOracle>(m, "ExactOracle")
+      .def("covers", &ExactOracle::covers, "the table has values for this position (board, material)")
+      .def("probe", [](const ExactOracle& o, const Position& p) -> py::object {
+        auto v = o.probe(p);
+        if (!v) return py::none();
+        return py::make_tuple(v->wdl, v->plies);
+      }, "(wdl, plies) for the side to move, or None if not covered")
+      .def("analyze", [analyzeToList](const ExactOracle& o, const Position& p, bool replyStats) {
+        return analyzeToList(o.analyze(p, replyStats));
+      }, py::arg("position"), py::arg("reply_stats") = false);
+
+  py::class_<Tablebase3x4, ExactOracle>(m, "Tablebase")
       .def(py::init([](const std::string& path) {
         auto tb = std::make_unique<Tablebase3x4>();
         std::string err;
@@ -151,28 +176,35 @@ PYBIND11_MODULE(_core, m) {
         return tb;
       }))
       .def_static("compatible", &Tablebase3x4::compatible)
-      .def_static("generate", &Tablebase3x4::generate, py::arg("path"), py::arg("threads") = 4)
-      .def("probe", [](const Tablebase3x4& tb, const Position& p) -> py::object {
-        auto v = tb.probe(p);
-        if (!v) return py::none();
-        return py::make_tuple(v->wdl, v->plies);
-      }, "(wdl, plies) for the side to move, or None if not covered")
-      .def("analyze", [](const Tablebase3x4& tb, const Position& p, bool replyStats) {
-        py::list out;
-        for (auto& x : tb.analyze(p, replyStats)) {
-          py::dict d;
-          d["move"] = x.move;
-          d["wdl"] = x.value.wdl;
-          d["plies"] = x.value.plies;
-          d["opp_replies"] = x.oppReplies;
-          d["opp_good_replies"] = x.oppGoodReplies;
-          out.append(d);
-        }
-        return out;
-      }, py::arg("position"), py::arg("reply_stats") = false);
+      .def_static("generate", &Tablebase3x4::generate, py::arg("path"), py::arg("threads") = 4);
 
-  m.def("tb_dataset", [](const Tablebase3x4& tb, long positions, uint64_t seed, int threads, float pSafe, float pRandom,
-                         int opening, float winT, float lossT, float trapW) {
+  py::class_<GenericTablebase, ExactOracle>(m, "GenericTablebase")
+      .def(py::init([](const std::string& path) {
+        auto tb = std::make_unique<GenericTablebase>();
+        std::string err;
+        if (!tb->load(path, &err)) throw std::runtime_error("cannot load table: " + err);
+        return tb;
+      }), "Load a *.pktb table made by pk-tbgen (read fully into RAM).")
+      .def_property_readonly("material", &GenericTablebase::material)
+      .def_property_readonly("cols", [](const GenericTablebase& t) { return t.tables().cols; })
+      .def_property_readonly("rows", [](const GenericTablebase& t) { return t.tables().rows; })
+      .def_property_readonly("positions", [](const GenericTablebase& t) { return t.tables().total; });
+
+  m.def("load_exact_table", [](const std::string& path) -> py::object {
+    if (path.size() > 5 && path.substr(path.size() - 5) == ".pktb") {
+      auto tb = std::make_unique<GenericTablebase>();
+      std::string err;
+      if (!tb->load(path, &err)) throw std::runtime_error("cannot load table: " + err);
+      return py::cast(std::move(tb));
+    }
+    auto tb = std::make_unique<Tablebase3x4>();
+    std::string err;
+    if (!tb->load(path, &err)) throw std::runtime_error("cannot load tablebase: " + err);
+    return py::cast(std::move(tb));
+  }, "dobutsu.tb (4x3) or *.pktb (generic) -> table object");
+
+  m.def("tb_dataset", [](std::vector<const ExactOracle*> tables, long positions, uint64_t seed, int threads, float pSafe, float pRandom,
+                         int opening, float winT, float lossT, float trapW, std::vector<std::string> starts) {
     TbDatasetConfig c;
     c.positions = positions;
     c.seed = seed;
@@ -183,12 +215,13 @@ PYBIND11_MODULE(_core, m) {
     c.winTemperature = winT;
     c.lossTemperature = lossT;
     c.trapWeight = trapW;
+    c.startPositions = starts;
     TbDataset d;
     {
       py::gil_scoped_release rel;
-      d = generateTbDataset(tb, c);
+      d = generateTbDataset(tables, c);
     }
-    const Geometry& g = Geometry::get(4, 3);
+    const Geometry& g = starts.empty() ? Geometry::get(4, 3) : *Position::fromString(starts[0]).g;
     const py::ssize_t k = d.count, A = nn::numActions(g);
     FArr planes({k, py::ssize_t(nn::NUM_PLANES), py::ssize_t(g.rows), py::ssize_t(g.cols)});
     FArr policy({k, A});
@@ -205,10 +238,11 @@ PYBIND11_MODULE(_core, m) {
     r["moves_left"] = ml;
     r["moves_left_mask"] = mask;
     return r;
-  }, py::arg("tb"), py::arg("positions") = 200000, py::arg("seed") = 1, py::arg("threads") = 0, py::arg("p_safe_random") = 0.25f,
+  }, py::arg("tables"), py::arg("positions") = 200000, py::arg("seed") = 1, py::arg("threads") = 0, py::arg("p_safe_random") = 0.25f,
      py::arg("p_random") = 0.05f, py::arg("random_opening_plies") = 4, py::arg("win_temperature") = 2.0f,
-     py::arg("loss_temperature") = 4.0f, py::arg("trap_weight") = 2.0f,
-     "Supervised 4x3 training data from the exact tablebase (planes, policy, value, moves_left, moves_left_mask).");
+     py::arg("loss_temperature") = 4.0f, py::arg("trap_weight") = 2.0f, py::arg("start_positions") = std::vector<std::string>{},
+     "Supervised training data from exact tables (planes, policy, value, moves_left, moves_left_mask). "
+     "tables: list of Tablebase / GenericTablebase; games start from start_positions (default: 4x3 initial).");
 
   // --- MCTS ------------------------------------------------------------------
   py::enum_<Controller>(m, "Controller")

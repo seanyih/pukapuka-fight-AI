@@ -28,7 +28,7 @@
 namespace pk {
 
 class Searcher;
-class Tablebase3x4;
+class ExactOracle;
 
 enum class Controller : int { Mcts = 0, AlphaBeta = 1, Tablebase = 2, Random = 3 };
 
@@ -117,7 +117,7 @@ class BatchMcts {
   void setStartPositions(const std::vector<std::string>& positions);
   // Stop starting new games when `n` games have been started in total (-1: unlimited).
   void setGameLimit(long n) { gameLimit_ = n; }
-  void setTablebase(const Tablebase3x4* tb) { tb_ = tb; }
+  void setTablebase(const ExactOracle* tb) { tb_ = tb; }
 
   // Analysis mode: put a position (with optional history keys) into a slot.  The slot
   // then searches until `simulations` and stops.
@@ -165,7 +165,7 @@ class BatchMcts {
   std::vector<int> pending_;  // slot ids of the last gather()
   std::vector<TrainingSample> samples_;
   std::vector<GameRecord> games_;
-  const Tablebase3x4* tb_ = nullptr;
+  const ExactOracle* tb_ = nullptr;
   std::unique_ptr<Searcher> ab_;
   long gameLimit_ = -1;
   long gamesStarted_ = 0;

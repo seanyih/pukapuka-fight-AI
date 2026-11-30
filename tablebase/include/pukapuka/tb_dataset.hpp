@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "pukapuka/tablebase.hpp"
@@ -23,6 +24,9 @@ struct TbDatasetConfig {
   float winTemperature = 2.0f;   // wins:   weight exp(-(plies - fastest) / T)
   float lossTemperature = 4.0f;  // losses: weight exp((plies - longest) / T) * exp(-trapWeight * good_reply_fraction)
   float trapWeight = 2.0f;
+  // games start from these positions (default: the 4x3 initial position); every start must
+  // be covered by one of the oracles, and all starts must have the same board size
+  std::vector<std::string> startPositions;
 };
 
 struct TbDataset {
@@ -34,6 +38,9 @@ struct TbDataset {
   long count = 0;
 };
 
-TbDataset generateTbDataset(const Tablebase3x4& tb, const TbDatasetConfig& cfg);
+TbDataset generateTbDataset(const std::vector<const ExactOracle*>& oracles, const TbDatasetConfig& cfg);
+inline TbDataset generateTbDataset(const Tablebase3x4& tb, const TbDatasetConfig& cfg) {
+  return generateTbDataset(std::vector<const ExactOracle*>{&tb}, cfg);
+}
 
 }  // namespace pk

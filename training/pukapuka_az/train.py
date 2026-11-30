@@ -103,7 +103,8 @@ def tb_metric(t: dict, sims: int) -> float:
     return t[f"{k}_wdl_ok"] + 0.2 * t.get(f"{k}_resistance", 1.0) + 0.1 * t[f"{k}_dtm_opt"]
 
 
-def evaluate_and_select(model: PVNet, cfg: Config, it: int, device: torch.device, tb, best: dict, out: Path) -> dict:
+def evaluate_and_select(model: PVNet, cfg: Config, it: int, device: torch.device, tb, best: dict, out: Path,
+                        tb_starts: list | None = None) -> dict:
     """Evaluates the current model, updates `best` (in place) and best.pt / best.onnx."""
     from .checkpoint import load_model
     from .evaluate import arena, tablebase_accuracy
@@ -114,14 +115,14 @@ def evaluate_and_select(model: PVNet, cfg: Config, it: int, device: torch.device
                                 start_positions=starts)
     best_pt = out / "checkpoints" / "best.pt"
     if tb is not None:
-        t = tablebase_accuracy(model, cfg, tb, tc.tb_positions, device, [0, tc.eval_simulations])
+        t = tablebase_accuracy(model, cfg, tb, tc.tb_positions, device, [0, tc.eval_simulations], starts=tb_starts)
         rec["tablebase"] = t
         metric = tb_metric(t, tc.eval_simulations)
         if best_pt.exists() and best.get("metric_version") != TB_METRIC_VERSION:
             # best.pt was scored with an older formula: re-score it for a fair comparison
             old_model, _ = load_model(best_pt, device)
-            best["metric"] = tb_metric(tablebase_accuracy(old_model, cfg, tb, tc.tb_positions, device, [tc.eval_simulations]),
-                                       tc.eval_simulations)
+            best["metric"] = tb_metric(tablebase_accuracy(old_model, cfg, tb, tc.tb_positions, device, [tc.eval_simulations],
+                                                          starts=tb_starts), tc.eval_simulations)
             best["metric_version"] = TB_METRIC_VERSION
             rec["best_rescored"] = best["metric"]
         improved = not best_pt.exists() or best.get("metric") is None or metric > best["metric"]
@@ -191,9 +192,19 @@ def main(argv: list[str] | None = None) -> None:
     print(f"board {cfg.board}, model {count_parameters(model):,} parameters, device {device}")
 
     perm = core.mirror_permutation(cfg.cols, cfg.rows)
-    tb = None
-    if cfg.train.tablebase and cfg.cols == 4 and cfg.rows == 3:
-        tb = core.Tablebase(cfg.train.tablebase)
+    # exact tables (train.tablebase: comma-separated dobutsu.tb / *.pktb) give the exact
+    # best-model metric on the evaluation start positions they cover
+    tb, tb_starts = None, None
+    if cfg.train.tablebase:
+        from .evaluate import covered_starts, load_tables
+        tables = load_tables(cfg.train.tablebase)
+        tb_starts = covered_starts(tables, list(cfg.train.eval_start_positions) or list(cfg.selfplay.start_positions),
+                                   cfg.cols, cfg.rows)
+        if tb_starts:
+            tb = tables[0]
+            print(f"exact metric on {len(tb_starts)} start position(s) covered by {cfg.train.tablebase}")
+        else:
+            print("warning: train.tablebase covers none of the start positions; using match gating instead")
     log = open(out / "log.jsonl", "a")
     best_file = out / "best.json"
     best = json.loads(best_file.read_text()) if best_file.exists() and not args.fresh else {}
@@ -231,7 +242,7 @@ def main(argv: list[str] | None = None) -> None:
         buf.save(out / "replay.npz")
 
         if cfg.train.eval_every and (it + 1) % cfg.train.eval_every == 0:
-            rec.update(evaluate_and_select(model, cfg, it, device, tb, best, out))
+            rec.update(evaluate_and_select(model, cfg, it, device, tb, best, out, tb_starts))
             best_file.write_text(json.dumps(best, indent=2))
             tc = cfg.train
             if tc.patience and best["evals_since_best"] >= tc.patience:
