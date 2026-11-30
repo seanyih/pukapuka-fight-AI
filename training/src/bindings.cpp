@@ -246,6 +246,13 @@ PYBIND11_MODULE(_core, m) {
      py::arg("random_start_prob") = 0.0f,
      "Supervised training data from exact tables (planes, policy, value, moves_left, moves_left_mask). "
      "tables: list of Tablebase / GenericTablebase; games start from start_positions (default: 4x3 initial).");
+  m.def("random_start_positions", [](std::vector<const ExactOracle*> tables, std::vector<std::string> starts, long n,
+                                     uint64_t seed) {
+    py::gil_scoped_release rel;
+    return randomStartPositions(tables, starts, n, seed);
+  }, py::arg("tables"), py::arg("start_positions") = std::vector<std::string>{}, py::arg("n") = 1, py::arg("seed") = 1,
+     "n uniformly random positions (as strings) with the material of one of start_positions, drawn like the "
+     "random starts of tb_dataset (no immediate win, no Leader on the enemy back rank, random side to move).");
 
   // --- MCTS ------------------------------------------------------------------
   py::enum_<Controller>(m, "Controller")

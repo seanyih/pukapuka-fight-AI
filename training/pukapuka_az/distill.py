@@ -17,6 +17,10 @@ labelled with the tablebase:
   * policy      wins: fastest wins (soft); draws: the drawing moves; losses: the longest
                 resistance, preferring moves after which the opponent has few correct replies;
   * moves left  exact distance to the end (not trained for draws).
+Validation (the best-model metric) samples its positions the same way: by default 50% of the
+sampling games start at train.eval_start_positions and 50% at random positions of the same
+material (--eval-random-starts, default = --random-starts), so the chosen model is also good
+on openings that are not listed.
 The model, checkpoints, ONNX files and metrics have the same format as pk-train, so
 pk-eval / pk-export work on the results.  Stops after `train.patience` evaluations
 without a new best model, after --chunks chunks, or when <out>/STOP exists.
@@ -56,6 +60,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--random-starts", type=float, default=0.5,
                     help="share of games starting from a uniformly random position of the same material "
                          "(any arrangement) instead of a listed opening (default 0.5)")
+    ap.add_argument("--eval-random-starts", type=float, default=None,
+                    help="the same share for the validation positions behind the best-model metric "
+                         "(default: --random-starts; 0 = only train.eval_start_positions)")
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config, args.set)
@@ -78,6 +85,7 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit("none of the start positions is covered by the given tables")
     starts = [c for c, _ in cov]
     eval_starts = covered_starts(tables, list(cfg.train.eval_start_positions) or starts, cfg.cols, cfg.rows) or cov
+    eval_random = args.random_starts if args.eval_random_starts is None else args.eval_random_starts
     model = PVNet(cfg.cols, cfg.rows, cfg.model).to(device)
     total_steps = math.ceil(args.chunks * args.chunk_size * args.passes / cfg.train.batch_size)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.train.lr, weight_decay=cfg.train.weight_decay)
@@ -87,7 +95,7 @@ def main(argv: list[str] | None = None) -> None:
     perm = core.mirror_permutation(cfg.cols, cfg.rows)
     sims = cfg.train.eval_simulations
     print(f"distilling {cfg.board} from {args.tb} ({len(cov)} start position(s)): model {count_parameters(model):,} parameters, "
-          f"device {device}")
+          f"device {device}; validation: {len(eval_starts)} listed start(s), {eval_random:.0%} random starts")
     best: dict = {"evals_since_best": 0}
     log = open(out / "log.jsonl", "a")
     for chunk in range(args.chunks):
@@ -104,7 +112,8 @@ def main(argv: list[str] | None = None) -> None:
         rec.update(train_steps(model, opt, scaler, buf, max(0, steps), cfg, perm, rng, device, scheduler=sched))
         rec["train_s"] = round(time.time() - t1, 1)
         save_checkpoint(out / "checkpoints" / "latest.pt", model, cfg, chunk, opt)
-        t = tablebase_accuracy(model, cfg, None, cfg.train.tb_positions, device, [0, sims], starts=eval_starts)
+        t = tablebase_accuracy(model, cfg, None, cfg.train.tb_positions, device, [0, sims], starts=eval_starts,
+                               random_start_prob=eval_random)
         rec["tablebase"] = t
         metric = tb_metric(t, sims)
         rec["new_best"] = metric > best.get("metric", -1.0)

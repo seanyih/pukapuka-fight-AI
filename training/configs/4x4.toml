@@ -3,8 +3,8 @@ board = "4x4"
 out_dir = "runs/4x4"
 
 [model]
-blocks = 6
-channels = 96
+blocks = 10
+channels = 128
 
 [selfplay]
 slots = 2048        # parallel games; batch per GPU call = slots / pipelines
@@ -17,7 +17,6 @@ random_opening_plies = 2
 max_plies = 400
 # challenge set-ups with fewer pieces (see training/README.md):
 start_positions = [
-  "4x4 D..d/LTtw/WTtl/D..d - S",
   "4x4 ...D/.Ld./.w.l/.t.W T S",
   "4x4 w.Td/..../.dw./LT.l - S",
   "4x4 .TD./Ltw./.W.l/.D.. - S",
@@ -37,6 +36,7 @@ iterations = 300
 games_per_iteration = 2048
 batch_size = 512
 lr = 1e-3
+patience = 16
 sample_reuse = 4.0
 replay_window = 800000
 min_replay = 40000
@@ -46,7 +46,6 @@ eval_simulations = 300
 eval_alphabeta_nodes = 50000
 export_every = 10
 eval_start_positions = [
-  "4x4 D..d/LTtw/WTtl/D..d - S",
   "4x4 ...D/.Ld./.w.l/.t.W T S",
   "4x4 w.Td/..../.dw./LT.l - S",
   "4x4 .TD./Ltw./.W.l/.D.. - S",

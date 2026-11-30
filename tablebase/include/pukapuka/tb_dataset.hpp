@@ -43,6 +43,12 @@ struct TbDataset {
 };
 
 TbDataset generateTbDataset(const std::vector<const ExactOracle*>& oracles, const TbDatasetConfig& cfg);
+
+// `n` uniformly random positions with the material of one of `startPositions` (default: the
+// 4x3 initial position), drawn exactly like the random starts of generateTbDataset: any
+// arrangement, no immediate win, no Leader already on the enemy back rank, random side to move.
+std::vector<std::string> randomStartPositions(const std::vector<const ExactOracle*>& oracles,
+                                              const std::vector<std::string>& startPositions, long n, uint64_t seed);
 inline TbDataset generateTbDataset(const Tablebase3x4& tb, const TbDatasetConfig& cfg) {
   return generateTbDataset(std::vector<const ExactOracle*>{&tb}, cfg);
 }

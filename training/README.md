@@ -125,6 +125,10 @@ pk-distill --tb 4x4_W2D2T2.pktb,4x4_W2D4.pktb --config training/configs/4x4.toml
 - `--random-starts 0.5`（預設）：一半的對局改從「同子力的隨機局面」開始（任意擺法、持駒）。
   隨機局面直接從求解器的索引抽出，所以網路也能應付沒列出的新開局。另一半從列出的開局開始。
   3x4 也適用：`pk-distill --tb dobutsu.tb` 會從所有 3x4 標準子力的擺法中抽樣。
+- `--eval-random-starts`（預設 = `--random-starts`）：驗證（挑選 best 模型的求解表指標）也用同樣的比例，
+  一半的抽樣對局從 `train.eval_start_positions` 開始、一半從同子力的隨機局面開始，
+  避免只對列出的開局過擬合。`log.jsonl` 的 `tablebase.random_positions` 是來自隨機局面的驗證局面數。
+  `0` = 只用列出的開局（舊行為）。`pk-eval --random-starts 0.5` 可用同樣方式評估任何模型。
 - 自我對弈訓練也能用這些表當精確指標：`--set train.tablebase=4x4_W2D2T2.pktb,4x4_W2D4.pktb`。
   有表覆蓋的評估開局會改用精確的最佳模型判定，其他情況維持對戰 gating。
 - 讀表會把整個檔案讀進 RAM（子力組 A 13.1 GiB）。

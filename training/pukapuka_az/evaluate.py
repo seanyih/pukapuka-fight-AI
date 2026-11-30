@@ -102,17 +102,40 @@ def covered_starts(tables: list, starts: list[str], cols: int, rows: int) -> lis
     return out
 
 
-def sample_tb_positions(tb: Any, n: int, seed: int = 3, starts: list[tuple[str, Any]] | None = None
-                        ) -> list[tuple[Any, list[int], list[dict], Any]]:
+def random_starts_for(starts: list[tuple[str, Any]], n: int, seed: int) -> list[tuple[str, Any]]:
+    """`n` uniformly random positions with the material of the given (start, table) pairs, drawn
+    like the random starts of pk-distill's training data, as (position string, table) pairs."""
+    tables = list({id(t): t for _, t in starts}.values())
+    out = []
+    for s in core.random_start_positions(tables, [s for s, _ in starts], n, seed):
+        p = core.Position.from_string(s)
+        t = next((t for t in tables if t.covers(p)), None)
+        if t is not None:
+            out.append((s, t))
+    return out
+
+
+def sample_tb_positions(tb: Any, n: int, seed: int = 3, starts: list[tuple[str, Any]] | None = None,
+                        random_start_prob: float = 0.0) -> list[tuple[Any, list[int], list[dict], Any, bool]]:
     """Decision positions from noisy near-optimal games (same procedure as tools/bench_search).
 
-    `starts`: (position string, table) pairs; default: the 4x3 start with table `tb`."""
+    `starts`: (position string, table) pairs; default: the 4x3 start with table `tb`.
+    `random_start_prob`: share of games that start from a uniformly random position with the
+    material of one of the starts (as in pk-distill --random-starts) instead of a listed start.
+    Each item is (position, history keys, table analysis, table, from_random_start)."""
     rng = np.random.default_rng(seed)
     if not starts:
         starts = [(core.Position.initial(4, 3).to_string(), tb)]
+    random_pool: list[tuple[str, Any]] = []
+    if random_start_prob > 0:
+        random_pool = random_starts_for(starts, max(64, n), seed)
     out = []
     while len(out) < n:
-        start, table = starts[int(rng.integers(len(starts)))]
+        from_random = bool(random_pool) and rng.random() < random_start_prob
+        if from_random:
+            start, table = random_pool[int(rng.integers(len(random_pool)))]
+        else:
+            start, table = starts[int(rng.integers(len(starts)))]
         p = core.Position.from_string(start)
         keys = [p.key]
         for _ in range(120):
@@ -122,7 +145,7 @@ def sample_tb_positions(tb: Any, n: int, seed: int = 3, starts: list[tuple[str, 
             best = an[0]
             decision = (not p.has_immediate_win()) and (an[-1]["wdl"] != best["wdl"] or (best["wdl"] < 0 and an[-1]["plies"] != best["plies"]))
             if decision and rng.random() < 0.25:
-                out.append((p.copy(), list(keys), an, table))
+                out.append((p.copy(), list(keys), an, table, from_random))
                 if len(out) >= n:
                     break
             if rng.random() < 0.7:
@@ -150,23 +173,29 @@ def _move_value(an: list[dict], move) -> dict:
 
 def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, device: torch.device,
                        simulations: list[int] = (0, 200), seed: int = 3,
-                       starts: list[tuple[str, Any]] | None = None) -> dict[str, Any]:
+                       starts: list[tuple[str, Any]] | None = None, random_start_prob: float = 0.0) -> dict[str, Any]:
     """Metrics on tablebase "decision" positions:
     wdl_ok      chosen move keeps the theoretical result, counted only on positions where
                 some move would change it (in lost positions every move "keeps" the loss);
     wdl_ok_all  the same over all positions;
     dtm_opt     chosen move is DTM-optimal (fastest win / longest resistance);
     resistance  lost positions: plies left after the chosen move / after the best move;
-    value_ok    the value head's W/D/L class agrees with the tablebase (|v| < 1/3 = draw)."""
+    value_ok    the value head's W/D/L class agrees with the tablebase (|v| < 1/3 = draw).
+
+    With `random_start_prob` > 0 that share of the sampling games starts from a uniformly random
+    position of the same material (see sample_tb_positions); the metrics cover all positions,
+    and `random_positions` says how many came from random starts."""
     if not starts and (cfg.cols, cfg.rows) != (4, 3):
         raise ValueError("give start positions covered by the tables for boards other than 4x3")
-    data = sample_tb_positions(tb, positions, seed, starts)
+    data = sample_tb_positions(tb, positions, seed, starts, random_start_prob)
     ev = NetEvaluator(model, device, cfg.train.amp)
-    x = np.stack([core.encode(p, keys.count(p.key) - 1) for p, keys, _, _ in data]).astype(np.float32)
+    x = np.stack([core.encode(p, keys.count(p.key) - 1) for p, keys, *_ in data]).astype(np.float32)
     logits, values, _ = ev(x)
     res: dict[str, Any] = {"positions": len(data)}
+    if random_start_prob > 0:
+        res["random_positions"] = sum(1 for x in data if x[4])
     vok = 0
-    for i, (p, keys, an, table) in enumerate(data):
+    for i, (p, keys, an, table, _) in enumerate(data):
         wdl = table.probe(p)[0]
         v = values[i]
         pred = 1 if v > 1 / 3 else (-1 if v < -1 / 3 else 0)
@@ -175,7 +204,7 @@ def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, devic
     for sims in simulations:
         if sims == 0:
             chosen = []
-            for i, (p, keys, an, _) in enumerate(data):
+            for i, (p, keys, *_) in enumerate(data):
                 mask = core.legal_mask(p)
                 a = int(np.argmax(np.where(mask > 0, logits[i], -np.inf)))
                 chosen.append(core.action_to_move(p, a))
@@ -188,7 +217,7 @@ def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, devic
             for start in range(0, len(data), chunk):
                 part = data[start:start + chunk]
                 e = _Engine(cfg.cols, cfg.rows, len(part), mc, seed)
-                for j, (p, keys, _, _) in enumerate(part):
+                for j, (p, keys, *_) in enumerate(part):
                     e.b.set_root(j, p, keys)
                 run_engines([e], ev)
                 for j in range(len(part)):
@@ -197,7 +226,7 @@ def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, devic
         wok = wall = dtm = 0
         decisive = 0
         resist = []
-        for (p, keys, an, _), m in zip(data, chosen):
+        for (p, keys, an, *_), m in zip(data, chosen):
             mv = _move_value(an, m)
             keeps = mv["wdl"] == an[0]["wdl"]
             wall += keeps
@@ -230,6 +259,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--starts", default="", help="start positions for the accuracy metric, separated by ';' "
                     "(default: train.eval_start_positions + selfplay.start_positions of the checkpoint)")
     ap.add_argument("--tb-positions", type=int, default=1000)
+    ap.add_argument("--random-starts", type=float, default=0.0,
+                    help="accuracy metric: share of sampling games starting from a uniformly random position with "
+                         "the material of the starts instead of a listed start (pk-distill validates with 0.5)")
     ap.add_argument("--device", default="auto")
     args = ap.parse_args(argv)
     device = pick_device(args.device)
@@ -248,7 +280,8 @@ def main(argv: list[str] | None = None) -> None:
             list(cfg.train.eval_start_positions) + list(cfg.selfplay.start_positions)
         cov = covered_starts(tables, starts, cfg.cols, cfg.rows)
         if cov:
-            report["tablebase"] = tablebase_accuracy(model, cfg, None, args.tb_positions, device, [0, args.sims], starts=cov)
+            report["tablebase"] = tablebase_accuracy(model, cfg, None, args.tb_positions, device, [0, args.sims], starts=cov,
+                                                     random_start_prob=args.random_starts)
             report["tablebase"]["starts"] = [s for s, _ in cov]
         else:
             report["tablebase"] = "no start position is covered by the given tables"
