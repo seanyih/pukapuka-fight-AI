@@ -119,6 +119,18 @@ pk-distill --tb dobutsu.tb --config training/configs/4x3.toml --out runs/4x3-dis
 pk-train --config training/configs/4x4.toml
 ```
 
+### 子數較少的挑戰局（4 子、5 子開局等）
+
+預設所有自我對弈都從標準 6 子開局開始。網路的輸入是逐子平面，看得懂任何子力組成，
+但**沒在訓練中看過的開局，下得會比較差**（alpha-beta 不受影響）。兩種做法，可以同時使用：
+
+- 已知挑戰局：在設定檔加 `selfplay.start_positions = ["4x4 D..d/LTtw/WTtl/D..d - S", "4x4 ...", ...]`。
+  每局從清單中隨機選一個開始，要保留標準開局就把它也列進去。記法見 `docs/rules.md`。
+- 未知挑戰局：`selfplay.reduced_start_prob = 0.3`、`selfplay.reduced_start_max_remove = 2`。
+  30% 的對局在開始時，每方隨機拿掉 0–2 個非リーダー的子。
+
+評估與 gating 仍然只用標準開局。
+
 - **會自動停止**（見第 7 節），不需要盯著；
 - 中斷後**重下同一個指令就會從 `runs/<board>/checkpoints/latest.pt` 續訓**（`--fresh` 從頭開始）。
 - 任何設定都可用 `--set 區段.鍵=值` 覆寫，例如 `--set selfplay.simulations=400 --set train.iterations=500`。
@@ -199,6 +211,15 @@ pk-train --config training/configs/4x4.toml
 | 其他情況（4x4，或沒有求解表的 3x4） | 與目前的 `best.pt` 對戰 `gate_games` 局（各半先後手），得分率 ≥ `gate_threshold`（0.55） |
 
 每次評估也會與 alpha-beta 對戰（`vs_alphabeta.score`），只用來監控，不參與最佳模型判定。
+
+注意事項：
+- 4x4 只看 `vs_best.score`（對目前 `best.pt` 的得分率，和局算 0.5）。例如 `vs best 0.53`
+  表示比最佳模型略強，但沒達到 0.55 的門檻，所以顯示 no improvement。
+  只要還沒升級，比較對象就一直是同一個舊 best，所以分數可能逐次上升（0.48 → 0.51 → 0.54）卻都還沒升級。
+- **自我對弈永遠使用最新的模型**，「沒有進步」不會拖慢訓練，只影響 `best.pt` 與 patience 停止條件。
+- 對戰是「成對開局」：每個隨機開局（`train.eval_opening_plies`，預設最多 4 手）都用兩種顏色各下一次，
+  log 中的 `score_95` 是得分率的粗略 95% 區間。100 局大約 ±0.05，所以 0.55 的門檻只是「有點把握」。
+  想要更穩：`train.gate_games=200`（區間約 ±0.035），或把 `train.patience` 調大到 12–16。
 
 新的最佳模型會存成 `checkpoints/best.pt` 與 `onnx/best.onnx` + `best.json`；狀態記在 `best.json`。
 

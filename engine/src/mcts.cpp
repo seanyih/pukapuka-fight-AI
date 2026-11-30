@@ -98,6 +98,19 @@ void BatchMcts::startGame(Slot& s) {
   for (int attempt = 0;; attempt++) {
     Position p = starts_.empty() ? Position::initial(*g_)
                                  : Position::fromString(starts_[s.rng() % starts_.size()]);
+    if (cfg_.reducedStartProb > 0 && std::uniform_real_distribution<float>(0, 1)(s.rng) < cfg_.reducedStartProb) {
+      // reduced set-up: remove 0..reducedStartMaxRemove random non-Leader pieces per side
+      for (int side = 0; side < 2; side++) {
+        int r = int(s.rng() % (cfg_.reducedStartMaxRemove + 1));
+        for (int i = 0; i < r; i++) {
+          std::vector<int> sq;
+          Bitboard b = p.occ[side] & ~p.typeBB[side][LEADER];
+          while (b) sq.push_back(popLsb(b));
+          if (sq.empty()) break;
+          p.remove(sq[s.rng() % sq.size()]);
+        }
+      }
+    }
     std::string start = p.toString();
     int k = cfg_.randomOpeningPlies > 0 ? int(s.rng() % (cfg_.randomOpeningPlies + 1)) : 0;
     std::vector<uint64_t> keys{p.key};

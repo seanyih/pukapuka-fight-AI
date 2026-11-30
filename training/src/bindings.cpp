@@ -233,6 +233,8 @@ PYBIND11_MODULE(_core, m) {
       .def_readwrite("max_plies", &MctsConfig::maxPlies)
       .def_readwrite("repetition_draw", &MctsConfig::repetitionDraw)
       .def_readwrite("random_opening_plies", &MctsConfig::randomOpeningPlies)
+      .def_readwrite("reduced_start_prob", &MctsConfig::reducedStartProb)
+      .def_readwrite("reduced_start_max_remove", &MctsConfig::reducedStartMaxRemove)
       .def_readwrite("reuse_tree", &MctsConfig::reuseTree)
       .def_readwrite("alphabeta_nodes", &MctsConfig::alphaBetaNodes)
       .def_readwrite("alphabeta_time_ms", &MctsConfig::alphaBetaTimeMs)
