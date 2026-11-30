@@ -11,10 +11,10 @@ This repo solves "Pukapuka Fight" (ぷかぷかファイト), a mini game in Hol
 ## Contributions
 
 ### 1. Pukapuka Fight is strongly solved
-1. 3x4: solved by Tanaka 2009; with the standard set-up the first player loses in 78 plies. This repo uses the compressed version from clausecker/dobutsu, about 160 MB.
+1. 3x4: solved by Tanaka 2009; with the standard set-up the first player loses in 78 plies. This repo uses clausecker/dobutsu's independent implementation: with symmetry reduction and a combinatorial index, each position takes 1 byte, about 160 MB in total.
 2. 4x4: the game only uses 4 pieces per side, in two material sets, `W2D2T2` and `W2D4`.
    1. Our own solver `pk-tbgen` (CPU / CUDA).
-   2. The exact solutions of both material sets are on the Release: about 800 MB and 50 MB, using clausecker's compression scheme; about 13.1 GB / 600 MB unpacked.
+   2. The exact solutions of both material sets are on the Release: the table layout (symmetry reduction, combinatorial index, 1 byte per position) follows clausecker's design; about 13.1 GB / 600 MB unpacked, 800 MB / 50 MB with xz.
 
 ### 2. Lightweight AI models
 1. **AlphaZero models**: distilled from the exact tables; the web app runs inference directly in the browser.

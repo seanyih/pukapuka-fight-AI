@@ -11,10 +11,10 @@
 ## 核心貢獻
 
 ### 1. 強解決 (Strongly solve) 漂漂大亂鬥。
-1. 3x4: 由 Tanaka 2009 解決，標準開局下先手 78 手負。本repo使用clausecker/dobutsu壓縮後的版本，大小約 160 MB。
+1. 3x4: 由 Tanaka 2009 解決，標準開局下先手 78 手負。本repo使用 clausecker/dobutsu 的獨立實作：利用對稱性與組合索引，每個局面只佔 1 byte，全表約 160 MB。
 2. 4x4: 遊戲中僅出現每方 4 子，兩種子力組 `W2D2T2` 和 `W2D4`
   1. 自製求解器 `pk-tbgen`（CPU / CUDA）
-  2. 兩種子力組的精確解已放在release。大小各約 800 MB 和 50 MB ，採用clausecker的壓縮方式。解壓後大小各約 13.1 GB / 600 MB。
+  2. 兩種子力組的精確解已放在release。表的索引方式（對稱縮減、組合索引、每局面 1 byte）沿用 clausecker 的設計，解壓後各約 13.1 GB / 600 MB；以 xz 壓縮後各約 800 MB / 50 MB。
 
 ### 2. 輕量AI模型
 1. **AlphaZero 模型**: 從精確表蒸餾，網頁版直接在瀏覽器推理。
