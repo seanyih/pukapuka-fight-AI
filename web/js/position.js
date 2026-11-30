@@ -9,10 +9,14 @@ export const TYPE_OF = { L: 1, W: 2, D: 3, T: 4, G: 5 };
 export const HAND_TYPES = [WHALE, DOLPHIN, TURTLE];
 // strongest first (board values in engine/include/pukapuka/eval.hpp)
 export const STRENGTH = [LEADER, GOLDEN, DOLPHIN, WHALE, TURTLE];
+// setup palette order (the Turtle is used more often than the Golden turtle)
+export const PALETTE = [LEADER, TURTLE, DOLPHIN, WHALE, GOLDEN];
 
+// Start positions as laid out in the game (Whale above the Leader for the blue side).
+// The engine's Position::initial is the row mirror of these, a symmetry of the rules.
 export const START = {
-  "4x3": "4x3 D..w/LTtl/W..d - S",
-  "4x4": "4x4 D..d/LTtw/WTtl/D..d - S",
+  "4x3": "4x3 W..d/LTtl/D..w - S",
+  "4x4": "4x4 D..d/WTtl/LTtw/D..d - S",
 };
 
 // Movement directions (drow, dcol) in SELF's frame; forward = +col.

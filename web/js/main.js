@@ -238,7 +238,8 @@ function ringSvg(type, side) {
 function render() {
   const setup = S.mode === "setup";
   document.body.classList.toggle("setup-mode", setup);
-  document.title = "Pukapuka Fight AI";
+  document.title = t("title");
+  $("title").textContent = t("title");
 
   // top bar
   $("size-btn").textContent = LABEL[S.size];
@@ -252,6 +253,7 @@ function render() {
   $("lang-name").textContent = LANGS.find(([k]) => k === getLang())[1];
   $("lang-menu").innerHTML = LANGS.map(([k, n]) => `<li data-lang="${k}" class="${k === getLang() ? "on" : ""}">${n}</li>`).join("");
   for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+  if (!$("notice-modal").hidden) $("notice-text").innerHTML = t("notice");
   $("panel-toggle").title = t("panel");
 
   const pos = setup ? S.setupPos : S.pos;
@@ -314,7 +316,7 @@ function render() {
 
   // setup palettes
   for (const side of [0, 1]) {
-    $("palette-" + side).innerHTML = P.STRENGTH.map((type) => {
+    $("palette-" + side).innerHTML = P.PALETTE.map((type) => {
       const on = S.palette && S.palette.side === side && S.palette.type === type;
       return `<button type="button" class="pal-item${on ? " selected" : ""}" data-side="${side}" data-type="${type}">${iconDiv(type, side)}</button>`;
     }).join("");
@@ -334,8 +336,10 @@ function render() {
 }
 
 function fmtValue(v) {
-  return (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
+  const a = Math.abs(v).toFixed(2);
+  return a === "0.00" ? a : (v > 0 ? "+" : "−") + a;
 }
+const valueClass = (v) => (Math.abs(v) < 0.005 ? "" : v > 0 ? "c-self" : "c-opp");
 
 function renderAnalysis() {
   const setup = S.mode === "setup";
@@ -361,7 +365,7 @@ function renderAnalysis() {
     const vSelf = stm === 0 ? nn.value : -nn.value;
     const val = $("main-value");
     val.textContent = fmtValue(vSelf);
-    val.className = "mono " + (vSelf >= 0 ? "c-self" : "c-opp");
+    val.className = "mono " + valueClass(vSelf);
     $("main-plies").textContent = Math.round(nn.ml);
   }
   sec.classList.toggle("masked", !!(rec && rec.override));
@@ -399,7 +403,7 @@ function renderAnalysis() {
     const vSelf = stm === 0 ? nn.value : -nn.value;
     frac = (vSelf + 1) / 2;
     text = fmtValue(vSelf);
-    cls = vSelf >= 0 ? "c-self" : "c-opp";
+    cls = valueClass(vSelf);
   } else if (!setup && S.info?.over) {
     frac = S.info.result === "self" ? 1 : S.info.result === "opp" ? 0 : 0.5;
   }
@@ -500,6 +504,15 @@ function clickCellSetup(sq) {
   render();
 }
 
+function clearSetup() {
+  if (S.mode !== "setup") return;
+  S.setupPos.board.fill(null);
+  for (const h of S.setupPos.hand) for (const k in h) h[k] = 0;
+  S.sel = null;
+  S.notice = "";
+  render();
+}
+
 function addHandSetup() {
   if (!S.palette) return;
   let { side, type } = S.palette;
@@ -512,6 +525,11 @@ function addHandSetup() {
 function bindEvents() {
   $("size-btn").onclick = () => setSize(S.size === "4x3" ? "4x4" : "4x3");
   $("reset-btn").onclick = reset;
+  $("clear-btn").onclick = clearSetup;
+  $("tour-btn").onclick = startTour;
+  $("tour-next").onclick = () => showTourStep(tour.i + 1);
+  $("tour-skip").onclick = endTour;
+  $("notice-ok").onclick = () => { $("notice-modal").hidden = true; document.body.classList.remove("notice-open"); };
   $("undo-btn").onclick = undo;
   $("mode-seg").onclick = (e) => { const b = e.target.closest("button"); if (b) setMode(b.dataset.mode); };
   $("lang-btn").onclick = (e) => { e.stopPropagation(); $("lang-menu").hidden = !$("lang-menu").hidden; };
@@ -523,6 +541,7 @@ function bindEvents() {
     $("lang-menu").hidden = true;
     if (S.notice) S.notice = t("needLeaders");
     render();
+    if (tour) showTourStep(tour.i);
   };
   document.addEventListener("click", (e) => { if (!e.target.closest("#lang")) $("lang-menu").hidden = true; });
 
@@ -580,10 +599,16 @@ function bindEvents() {
 
   document.addEventListener("keydown", (e) => {
     if (e.target.closest("input, select, textarea")) return;
+    if (tour) {
+      if (e.key === "Escape") endTour();
+      else if (e.key === "ArrowRight") showTourStep(tour.i + 1);
+      return;
+    }
+    if (!$("notice-modal").hidden) return;
     if ((e.key === "ArrowLeft" || e.key === "Backspace" || (e.key === "z" && (e.ctrlKey || e.metaKey))) && S.mode === "play") { e.preventDefault(); undo(); }
     else if (e.key === "Escape") { S.sel = null; S.palette = null; render(); }
   });
-  window.addEventListener("resize", () => renderAnalysis());
+  window.addEventListener("resize", () => { renderAnalysis(); if (tour) showTourStep(tour.i); });
 }
 
 function analyzeAbOnly() {
@@ -594,10 +619,95 @@ function analyzeAbOnly() {
 }
 
 // ---------------------------------------------------------------------------
+// tutorial: dims the page, highlights one element at a time with an explanation
+// ---------------------------------------------------------------------------
+const TOUR = [
+  { el: ["size-btn"], text: "tourSize" },
+  { el: ["reset-btn"], text: "tourReset" },
+  { el: ["mode-seg"], text: "tourMode" },
+  { el: ["clear-btn"], text: "tourClear", mode: "setup" },
+  { el: ["palette-0", "palette-1"], text: "tourPalette", mode: "setup" },
+  { el: ["board"], text: "tourBoard", mode: "play" },
+  { el: ["turn"], text: "tourTurn" },
+  { el: ["undo-btn"], text: "tourUndo", mode: "play" },
+  { el: ["hands", "evalbar"], text: "tourHands" },
+  { el: ["solver-settings"], text: "tourSettings" },
+  { el: ["main-sec"], text: "tourMain", mode: "play" },
+  { el: ["ab-sec"], text: "tourAb", mode: "play" },
+];
+let tour = null;
+
+function startTour() {
+  tour = { i: -1, panelOpen: S.panelOpen, steps: TOUR.filter((st) => !st.mode || st.mode === S.mode) };
+  if (!S.panelOpen) { S.panelOpen = true; render(); }
+  S.sel = null;
+  $("tour").hidden = false;
+  setTimeout(() => showTourStep(0), S.panelOpen === tour.panelOpen ? 0 : 230);
+}
+
+function endTour() {
+  if (!tour) return;
+  $("tour").hidden = true;
+  if (S.panelOpen !== tour.panelOpen) { S.panelOpen = tour.panelOpen; render(); setTimeout(() => renderAnalysis(), 220); }
+  tour = null;
+}
+
+function tourRect(ids) {
+  let r = null;
+  for (const id of ids) {
+    const el = $(id);
+    if (!el || el.closest("[hidden]")) continue;
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height || getComputedStyle(el).visibility === "hidden") continue;
+    r = r ? { left: Math.min(r.left, b.left), top: Math.min(r.top, b.top), right: Math.max(r.right, b.right), bottom: Math.max(r.bottom, b.bottom) }
+      : { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+  }
+  return r;
+}
+
+function showTourStep(i) {
+  if (!tour) return;
+  let r = null;
+  while (i < tour.steps.length && !(r = tourRect(tour.steps[i].el))) i++;
+  if (i >= tour.steps.length) return endTour();
+  tour.i = i;
+  const step = tour.steps[i];
+  $(step.el[0]).scrollIntoView({ block: "nearest" });
+  r = tourRect(step.el);
+  const pad = 6;
+  Object.assign($("tour-spot").style, {
+    left: `${r.left - pad}px`, top: `${r.top - pad}px`,
+    width: `${r.right - r.left + 2 * pad}px`, height: `${r.bottom - r.top + 2 * pad}px`,
+  });
+  $("tour-text").textContent = t(step.text);
+  $("tour-count").textContent = `${i + 1} / ${tour.steps.length}`;
+  $("tour-next").textContent = i === tour.steps.length - 1 ? t("done") : t("next");
+  $("tour-skip").textContent = t("skip");
+  $("tour-skip").hidden = i === tour.steps.length - 1;
+  // place the box beside the highlight: right, left, below or above, whichever fits
+  const box = $("tour-box"), bw = box.offsetWidth, bh = box.offsetHeight, gap = 14, W = innerWidth, H = innerHeight;
+  let x, y;
+  if (r.right + gap + bw < W - 8) { x = r.right + gap; y = r.top; }
+  else if (r.left - gap - bw > 8) { x = r.left - gap - bw; y = r.top; }
+  else if (r.bottom + gap + bh < H - 8) { x = r.left; y = r.bottom + gap; }
+  else { x = r.left; y = r.top - gap - bh; }
+  box.style.left = `${Math.max(8, Math.min(x, W - bw - 8))}px`;
+  box.style.top = `${Math.max(8, Math.min(y, H - bh - 8))}px`;
+  $("tour-next").focus();
+}
+
+function showNotice() {
+  $("notice-text").innerHTML = t("notice");
+  $("notice-modal").hidden = false;
+  document.body.classList.add("notice-open");
+}
+
+// ---------------------------------------------------------------------------
 async function main() {
   setLang(store.get("lang", "ja"));
   E = await createEngine();
   bindEvents();
+  showNotice();
   if (readHash()) {
     loadModel();
     refresh();
