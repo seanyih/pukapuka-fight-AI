@@ -109,7 +109,9 @@ def evaluate_and_select(model: PVNet, cfg: Config, it: int, device: torch.device
     from .evaluate import arena, tablebase_accuracy
     tc = cfg.train
     rec: dict = {}
-    rec["vs_alphabeta"] = arena(model, cfg, "alphabeta", tc.eval_games, device, tc.eval_simulations, tc.eval_alphabeta_nodes)
+    starts = list(tc.eval_start_positions) or None
+    rec["vs_alphabeta"] = arena(model, cfg, "alphabeta", tc.eval_games, device, tc.eval_simulations, tc.eval_alphabeta_nodes,
+                                start_positions=starts)
     best_pt = out / "checkpoints" / "best.pt"
     if tb is not None:
         t = tablebase_accuracy(model, cfg, tb, tc.tb_positions, device, [0, tc.eval_simulations])
@@ -127,8 +129,12 @@ def evaluate_and_select(model: PVNet, cfg: Config, it: int, device: torch.device
         metric = None
         if best_pt.exists():
             best_model, _ = load_model(best_pt, device)
-            rec["vs_best"] = arena(model, cfg, best_model, tc.gate_games, device, tc.eval_simulations)
+            rec["vs_best"] = arena(model, cfg, best_model, tc.gate_games, device, tc.eval_simulations, start_positions=starts)
             improved = rec["vs_best"]["score"] >= tc.gate_threshold
+            if not improved and rec["vs_best"]["score"] > best.get("runner_up_score", -1.0):
+                # strongest candidate since the last promotion: kept for the final gate
+                shutil.copy(out / "checkpoints" / "latest.pt", out / "checkpoints" / "runner_up.pt")
+                best.update({"runner_up_iteration": it, "runner_up_score": rec["vs_best"]["score"]})
         else:
             improved = True
     rec["new_best"] = bool(improved)
@@ -136,6 +142,9 @@ def evaluate_and_select(model: PVNet, cfg: Config, it: int, device: torch.device
         shutil.copy(out / "checkpoints" / "latest.pt", best_pt)
         best.update({"iteration": it, "metric": metric, "metric_version": TB_METRIC_VERSION if metric is not None else None,
                      "evals_since_best": 0})
+        best.pop("runner_up_iteration", None)
+        best.pop("runner_up_score", None)
+        (out / "checkpoints" / "runner_up.pt").unlink(missing_ok=True)
         try:
             from .export import export_onnx
             (out / "onnx").mkdir(exist_ok=True)
@@ -263,10 +272,14 @@ def main(argv: list[str] | None = None) -> None:
         if stop_reason:
             log.write(json.dumps({"iteration": it, "stopped": stop_reason}) + "\n")
             log.flush()
-            print(f"training stopped: {stop_reason}. Best model: {out / 'checkpoints' / 'best.pt'}", flush=True)
+            print(f"training stopped: {stop_reason}.", flush=True)
             break
     else:
-        print(f"training finished ({cfg.train.iterations} iterations). Best model: {out / 'checkpoints' / 'best.pt'}")
+        print(f"training finished ({cfg.train.iterations} iterations).")
+    if tb is None and cfg.train.final_gate_games > 0 and (out / "checkpoints" / "best.pt").exists():
+        from .final import final_gate
+        final_gate(out, device, cfg.train.final_gate_games, cfg.train.final_gate_threshold)
+    print(f"Best model: {out / 'checkpoints' / 'best.pt'}  ONNX: {out / 'onnx' / 'best.onnx'}", flush=True)
 
 
 if __name__ == "__main__":
