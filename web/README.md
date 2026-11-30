@@ -1,27 +1,27 @@
-# `web/`：網頁版
+# `web/`: web app
 
-靜態網站，`web/` 即網站根目錄（GitHub Pages 直接部署），不需要建置工具或框架。
+A static site; `web/` is the site root (deployable as is), with no build tools or frameworks.
 
 ```
-index.html, css/, js/       介面（ES modules）；js/i18n.js 是介面文字（日 / 英 / 繁中 / 簡中）
-js/worker.js                分析用 Web Worker（AlphaZero、Alpha-Beta 各一個，平行執行）
-engine/pk_engine.{js,wasm}  WebAssembly 引擎（已建置、隨 repo 提交）
-models/4x3.pkn, 4x4.pkn     蒸餾模型權重
-assets/pieces/*.svg         棋子圖示（單色，以 CSS mask 上色）
-wasm/                       引擎的 C API、推理程式、建置腳本
-tools/onnx2pkn.py           ONNX → .pkn 轉換
-tests/check_engine.mjs      Node 測試
+index.html, css/, js/       UI (ES modules); js/i18n.js holds the UI strings (ja / en / zh-Hant / zh-Hans)
+js/worker.js                analysis Web Workers (one for AlphaZero, one for alpha-beta, running in parallel)
+engine/pk_engine.{js,wasm}  WebAssembly engine (prebuilt, committed)
+models/4x3.pkn, 4x4.pkn     distilled model weights
+assets/pieces/*.svg         piece icons (single colour, coloured with a CSS mask)
+wasm/                       the engine's C API, inference code, build script
+tools/onnx2pkn.py           ONNX → .pkn converter
+tests/check_engine.mjs      Node test
 ```
 
-## 本機執行
+## Running locally
 
 ```bash
 python3 -m http.server -d web 8000
 ```
 
-開啟 http://localhost:8000/ （Worker 與 wasm 需要 http，不能用 `file://`）。局面與棋譜寫在網址的 `#p=...&m=...`，可直接分享。
+Open http://localhost:8000/ (the workers and wasm need http; `file://` does not work). The position and moves are stored in the URL (`#p=...&m=...`) and can be shared.
 
-## 更新模型
+## Updating a model
 
 ```bash
 python3 web/tools/onnx2pkn.py runs/4x4-distill/onnx/best.onnx web/models/4x4.pkn --dump-reference /tmp/ref.json
@@ -31,18 +31,18 @@ python3 web/tools/onnx2pkn.py runs/4x4-distill/onnx/best.onnx web/models/4x4.pkn
 node web/tests/check_engine.mjs web/models/4x4.pkn /tmp/ref.json
 ```
 
-第二行確認 wasm 推理與 onnxruntime 一致。需要 `numpy`、`onnx`、`onnxruntime`。
+The second command checks that the wasm inference matches onnxruntime. Needs `numpy`, `onnx` and `onnxruntime`.
 
-## 重新建置引擎（需要 Emscripten）
+## Rebuilding the engine (needs Emscripten)
 
 ```bash
 source /path/to/emsdk/emsdk_env.sh && web/wasm/build.sh
 ```
 
-`engine/src/{core,eval,search,nn,mcts}.cpp` 原封不動編譯，加上：
+`engine/src/{core,eval,search,nn,mcts}.cpp` are compiled unchanged, plus:
 
-- `wasm/net.cpp`：小型推理引擎（batch 1、float32、WASM SIMD），執行 `.pkn`，不依賴 ONNX Runtime。
-- `wasm/api.cpp`：C API（`pk_state`、`pk_mcts_begin` / `pk_mcts_step`、`pk_ab`、`pk_net_load`），回傳 JSON。
-- `wasm/tb_stub.cpp`：網頁版不含精確表，取代 `Tablebase3x4`（因此 wasm 內不含 BSD 授權的 dobutsu 程式碼）。
+- `wasm/net.cpp`: a small inference engine (batch 1, float32, WASM SIMD) that runs `.pkn` files without ONNX Runtime.
+- `wasm/api.cpp`: the C API (`pk_state`, `pk_mcts_begin` / `pk_mcts_step`, `pk_ab`, `pk_net_load`), returning JSON.
+- `wasm/tb_stub.cpp`: the web app has no exact tables; this replaces `Tablebase3x4` (so the wasm contains none of the BSD-licensed dobutsu code).
 
-介面每個局面跑 1,600（3x4）/ 800（4x4）次模擬（`js/main.js` 的 `SIMS`），邊算邊更新。
+The UI runs 1,600 (3x4) / 800 (4x4) simulations per position (`SIMS` in `js/main.js`), updating as it goes.

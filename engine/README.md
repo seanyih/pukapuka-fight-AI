@@ -1,16 +1,16 @@
-# `engine/`：C++ 規則引擎
+# `engine/`: C++ rules engine
 
-規則、評價函數、alpha-beta、神經網路編碼、批次 MCTS。訓練套件（`training/`）與網頁版（`web/wasm/`）都直接編譯這裡的程式碼。
+Rules, evaluation, alpha-beta, neural network encoding and batched MCTS. Both the training package (`training/`) and the web app (`web/wasm/`) compile this code directly.
 
-| 檔案 | 內容 |
+| File | Content |
 | --- | --- |
-| `core` | 棋盤、走法生成、勝負判定（規則見 [docs/rules.md](../docs/rules.md)） |
-| `search`, `eval` | 迭代加深 PVS + 置換表 + 靜態搜尋 + MultiPV |
-| `nn` | 網路輸入 / 輸出編碼（見 [docs/encoding.md](../docs/encoding.md)） |
-| `mcts` | 批次 MCTS（訓練與網頁版共用） |
-| `tools/cli.cpp` | 命令列工具 `pukapuka`（精確表查詢 + alpha-beta） |
+| `core` | board, move generation, game end detection (rules: [docs/rules.md](../docs/rules.md)) |
+| `search`, `eval` | iterative-deepening PVS + transposition table + quiescence search + MultiPV |
+| `nn` | network input / output encoding ([docs/encoding.md](../docs/encoding.md)) |
+| `mcts` | batched MCTS (shared by training and the web app) |
+| `tools/cli.cpp` | command line tool `pukapuka` (exact table lookup + alpha-beta) |
 
-## 建置與測試
+## Build and test
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
@@ -30,4 +30,4 @@ build/pukapuka analyze --start 4x3 --tb dobutsu.tb
 build/pukapuka analyze --pos "4x4 W..d/L..d/D..l/D..w - S" --tb tables/4x4_W2D4.pktb
 ```
 
-沒有表覆蓋的局面自動退回 alpha-beta（標示 approximate）。`L78` = 最佳應對下 78 手後輸，`W13` = 13 手內必勝，`D` = 和。
+Positions not covered by a table fall back to alpha-beta (marked approximate). `L78` = lost after 78 plies with best play, `W13` = forced win within 13 plies, `D` = draw.
