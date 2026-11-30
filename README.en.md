@@ -38,7 +38,6 @@ training/    distillation pk-distill (AlphaZero self-play kept)         → trai
 tbgen/       exact solver for 4x4 challenge set-ups pk-tbgen (CPU/CUDA) → tbgen/README.md
 tablebase/   3x4 tablebase (vendored clausecker/dobutsu, BSD)           → tablebase/README.md
 engine/      C++ rules engine, alpha-beta, MCTS, CLI                    → engine/README.md
-crossval/    cross-validation and benchmarks                            → crossval/README.md
 docs/        rules.md, encoding.md (network I/O), validation.md
 ```
 

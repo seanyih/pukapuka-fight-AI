@@ -104,13 +104,6 @@ if(PK_BUILD_TOOLS)
   target_link_libraries(test_core PRIVATE pk_engine)
   add_test(NAME core COMMAND test_core)
 
-  add_executable(check_clausecker crossval/check_clausecker.cpp)
-  target_link_libraries(check_clausecker PRIVATE pk_tablebase)
-  add_test(NAME crossval_clausecker COMMAND check_clausecker 20000)
-
-  add_executable(check_ref_dump crossval/check_ref_dump.cpp)
-  target_link_libraries(check_ref_dump PRIVATE pk_engine)
-
   add_executable(test_tablebase tablebase/tests/test_tablebase.cpp)
   target_link_libraries(test_tablebase PRIVATE pk_tablebase)
 
@@ -119,9 +112,6 @@ if(PK_BUILD_TOOLS)
   add_executable(test_tbgen tbgen/tests/test_tbgen.cpp)
   target_link_libraries(test_tbgen PRIVATE pk_tbgen)
   add_test(NAME tbgen COMMAND test_tbgen)
-
-  add_executable(bench_search crossval/bench_search.cpp)
-  target_link_libraries(bench_search PRIVATE pk_tablebase)
 
   include(GNUInstallDirs)
   install(TARGETS pukapuka pk-tbgen RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

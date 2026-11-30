@@ -38,7 +38,6 @@ training/    模型蒸餾 pk-distill（AlphaZero 自我對弈保留）    → tr
 tbgen/       4x4 挑戰局精確解求解器 pk-tbgen（CPU / CUDA）   → tbgen/README.md
 tablebase/   3x4 求解表（內含 clausecker/dobutsu，BSD）       → tablebase/README.md
 engine/      C++ 規則引擎、alpha-beta、MCTS、CLI              → engine/README.md
-crossval/    交叉驗證與基準                                   → crossval/README.md
 docs/        規則（rules.md）、網路編碼（encoding.md）、驗證數據（validation.md）
 ```
 

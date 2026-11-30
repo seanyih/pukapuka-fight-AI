@@ -77,8 +77,7 @@ CLI：`pukapuka analyze --start 4x3 --tb dobutsu.tb`（也可用環境變數 `PU
 
 ## 驗證
 
-見 [docs/validation.md](../docs/validation.md)：Bellman 一致性 1,000,000 局面、鏡射 / 旋轉不變性、
-與 clausecker 自己的 `dobutsu` 程式比對 30,000 局面，全部 0 不一致。
+見 [docs/validation.md](../docs/validation.md)：Bellman 一致性 1,000,000 局面、鏡射 / 旋轉不變性，全部 0 不一致。
 
 ## 4x4
 

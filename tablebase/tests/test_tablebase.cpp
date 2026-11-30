@@ -1,7 +1,6 @@
 // Validation of the 3x4 tablebase wrapper.
 //   test_tablebase <dobutsu.tb> [positions]           -> self-consistency checks
 //   test_tablebase <dobutsu.tb> --dump N              -> "<clausecker setup>\t<our value>" lines
-//                                                        (compare with crossval/compare_dobutsu_cli.py)
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

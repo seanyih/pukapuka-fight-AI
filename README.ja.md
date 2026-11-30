@@ -38,7 +38,6 @@ training/    蒸留 pk-distill（AlphaZero 自己対局は保持）         → 
 tbgen/       4x4 チャレンジ局ソルバー pk-tbgen（CPU / CUDA）     → tbgen/README.md
 tablebase/   3x4 解析表（clausecker/dobutsu 同梱、BSD）           → tablebase/README.md
 engine/      C++ ルールエンジン、alpha-beta、MCTS、CLI            → engine/README.md
-crossval/    クロス検証とベンチマーク                             → crossval/README.md
 docs/        rules.md、encoding.md（ネットワーク入出力）、validation.md
 ```
 
