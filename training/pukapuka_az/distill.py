@@ -1,6 +1,10 @@
-"""Supervised training of the 4x3 (3x4 game) network from the exact tablebase.
+"""Supervised training of a network from exact tables ("distillation").
 
     pk-distill --tb dobutsu.tb --config configs/4x3.toml --out runs/4x3-distill
+    pk-distill --tb 4x4_W2D2T2.pktb,4x4_W2D4.pktb --config configs/4x4.toml --out runs/4x4-distill
+
+The board size comes from the config; games start from selfplay.start_positions (default:
+the 4x3 start), and every start position must be covered by one of the tables.
 
 Instead of self-play, fresh chunks of positions are generated from noisy games and
 labelled with the tablebase:
@@ -36,7 +40,7 @@ from .train import TB_METRIC_VERSION, tb_metric, train_steps
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--tb", required=True, help="dobutsu.tb")
+    ap.add_argument("--tb", required=True, help="exact tables, comma-separated: dobutsu.tb (4x3) and/or *.pktb from pk-tbgen")
     ap.add_argument("--config", default=None, help="TOML config (model size, batch size, lr, ...)")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     ap.add_argument("--out", default="runs/4x3-distill")
@@ -47,7 +51,7 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config, args.set)
-    cfg.board, cfg.out_dir = "4x3", args.out
+    cfg.out_dir = args.out
     out = Path(args.out)
     (out / "checkpoints").mkdir(parents=True, exist_ok=True)
     (out / "onnx").mkdir(exist_ok=True)
@@ -55,21 +59,32 @@ def main(argv: list[str] | None = None) -> None:
     device = pick_device(cfg.train.device)
     torch.manual_seed(cfg.train.seed)
     rng = np.random.default_rng(cfg.train.seed)
-    tb = core.Tablebase(args.tb)
-    model = PVNet(4, 3, cfg.model).to(device)
+    from .evaluate import covered_starts, load_tables
+    tables = load_tables(args.tb)
+    starts = list(cfg.selfplay.start_positions)
+    cov = covered_starts(tables, starts, cfg.cols, cfg.rows)
+    missing = [s for s in starts if s not in [c for c, _ in cov]]
+    if missing:
+        print(f"note: no table covers {missing}; distilling only from the covered start positions")
+    if not cov:
+        raise SystemExit("none of the start positions is covered by the given tables")
+    starts = [c for c, _ in cov]
+    eval_starts = covered_starts(tables, list(cfg.train.eval_start_positions) or starts, cfg.cols, cfg.rows) or cov
+    model = PVNet(cfg.cols, cfg.rows, cfg.model).to(device)
     total_steps = math.ceil(args.chunks * args.chunk_size * args.passes / cfg.train.batch_size)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.train.lr, weight_decay=cfg.train.weight_decay)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=cfg.train.lr, total_steps=total_steps, pct_start=0.05)
     scaler = torch.amp.GradScaler(device.type, enabled=cfg.train.amp and device.type == "cuda")
     buf = ReplayBuffer(args.chunk_size * args.keep_chunks)
-    perm = core.mirror_permutation(4, 3)
+    perm = core.mirror_permutation(cfg.cols, cfg.rows)
     sims = cfg.train.eval_simulations
-    print(f"distilling 4x3 from {args.tb}: model {count_parameters(model):,} parameters, device {device}")
+    print(f"distilling {cfg.board} from {args.tb} ({len(cov)} start position(s)): model {count_parameters(model):,} parameters, "
+          f"device {device}")
     best: dict = {"evals_since_best": 0}
     log = open(out / "log.jsonl", "a")
     for chunk in range(args.chunks):
         t0 = time.time()
-        data = core.tb_dataset(tb, args.chunk_size, seed=cfg.train.seed * 1000 + chunk)
+        data = core.tb_dataset(tables, args.chunk_size, seed=cfg.train.seed * 1000 + chunk, start_positions=starts)
         buf.add(data)
         t1 = time.time()
         steps = math.ceil(args.chunk_size * args.passes / cfg.train.batch_size)
@@ -80,7 +95,7 @@ def main(argv: list[str] | None = None) -> None:
         rec.update(train_steps(model, opt, scaler, buf, max(0, steps), cfg, perm, rng, device, scheduler=sched))
         rec["train_s"] = round(time.time() - t1, 1)
         save_checkpoint(out / "checkpoints" / "latest.pt", model, cfg, chunk, opt)
-        t = tablebase_accuracy(model, cfg, tb, cfg.train.tb_positions, device, [0, sims])
+        t = tablebase_accuracy(model, cfg, None, cfg.train.tb_positions, device, [0, sims], starts=eval_starts)
         rec["tablebase"] = t
         metric = tb_metric(t, sims)
         rec["new_best"] = metric > best.get("metric", -1.0)

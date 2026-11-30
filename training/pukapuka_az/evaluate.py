@@ -83,21 +83,46 @@ def arena(model: PVNet, cfg: Config, opponent: Any, games: int, device: torch.de
     return out
 
 
-def sample_tb_positions(tb: Any, n: int, seed: int = 3) -> list[tuple[Any, list[int], list[dict]]]:
-    """Decision positions from noisy near-optimal games (same procedure as tools/bench_search)."""
+def load_tables(spec: str | list) -> list:
+    """Exact tables from a comma-separated string or list of paths (dobutsu.tb / *.pktb)."""
+    paths = [p.strip() for p in (spec.split(",") if isinstance(spec, str) else spec) if p and p.strip()]
+    return [core.load_exact_table(p) for p in paths]
+
+
+def covered_starts(tables: list, starts: list[str], cols: int, rows: int) -> list[tuple[str, Any]]:
+    """(start position, covering table) pairs; the standard 4x3 start if no starts are given."""
+    if not starts:
+        starts = [core.Position.initial(cols, rows).to_string()]
+    out = []
+    for s in starts:
+        p = core.Position.from_string(s)
+        t = next((t for t in tables if t.covers(p)), None)
+        if t is not None:
+            out.append((s, t))
+    return out
+
+
+def sample_tb_positions(tb: Any, n: int, seed: int = 3, starts: list[tuple[str, Any]] | None = None
+                        ) -> list[tuple[Any, list[int], list[dict], Any]]:
+    """Decision positions from noisy near-optimal games (same procedure as tools/bench_search).
+
+    `starts`: (position string, table) pairs; default: the 4x3 start with table `tb`."""
     rng = np.random.default_rng(seed)
+    if not starts:
+        starts = [(core.Position.initial(4, 3).to_string(), tb)]
     out = []
     while len(out) < n:
-        p = core.Position.initial(4, 3)
+        start, table = starts[int(rng.integers(len(starts)))]
+        p = core.Position.from_string(start)
         keys = [p.key]
         for _ in range(120):
-            an = tb.analyze(p)
+            an = table.analyze(p)
             if not an:
                 break
             best = an[0]
             decision = (not p.has_immediate_win()) and (an[-1]["wdl"] != best["wdl"] or (best["wdl"] < 0 and an[-1]["plies"] != best["plies"]))
             if decision and rng.random() < 0.25:
-                out.append((p.copy(), list(keys), an))
+                out.append((p.copy(), list(keys), an, table))
                 if len(out) >= n:
                     break
             if rng.random() < 0.7:
@@ -124,7 +149,8 @@ def _move_value(an: list[dict], move) -> dict:
 
 
 def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, device: torch.device,
-                       simulations: list[int] = (0, 200), seed: int = 3) -> dict[str, Any]:
+                       simulations: list[int] = (0, 200), seed: int = 3,
+                       starts: list[tuple[str, Any]] | None = None) -> dict[str, Any]:
     """Metrics on tablebase "decision" positions:
     wdl_ok      chosen move keeps the theoretical result, counted only on positions where
                 some move would change it (in lost positions every move "keeps" the loss);
@@ -132,16 +158,16 @@ def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, devic
     dtm_opt     chosen move is DTM-optimal (fastest win / longest resistance);
     resistance  lost positions: plies left after the chosen move / after the best move;
     value_ok    the value head's W/D/L class agrees with the tablebase (|v| < 1/3 = draw)."""
-    if cfg.cols != 4 or cfg.rows != 3:
-        raise ValueError("tablebase accuracy is only available for the 4x3 board")
-    data = sample_tb_positions(tb, positions, seed)
+    if not starts and (cfg.cols, cfg.rows) != (4, 3):
+        raise ValueError("give start positions covered by the tables for boards other than 4x3")
+    data = sample_tb_positions(tb, positions, seed, starts)
     ev = NetEvaluator(model, device, cfg.train.amp)
-    x = np.stack([core.encode(p, keys.count(p.key) - 1) for p, keys, _ in data]).astype(np.float32)
+    x = np.stack([core.encode(p, keys.count(p.key) - 1) for p, keys, _, _ in data]).astype(np.float32)
     logits, values, _ = ev(x)
     res: dict[str, Any] = {"positions": len(data)}
     vok = 0
-    for i, (p, keys, an) in enumerate(data):
-        wdl = tb.probe(p)[0]
+    for i, (p, keys, an, table) in enumerate(data):
+        wdl = table.probe(p)[0]
         v = values[i]
         pred = 1 if v > 1 / 3 else (-1 if v < -1 / 3 else 0)
         vok += pred == wdl
@@ -149,7 +175,7 @@ def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, devic
     for sims in simulations:
         if sims == 0:
             chosen = []
-            for i, (p, keys, an) in enumerate(data):
+            for i, (p, keys, an, _) in enumerate(data):
                 mask = core.legal_mask(p)
                 a = int(np.argmax(np.where(mask > 0, logits[i], -np.inf)))
                 chosen.append(core.action_to_move(p, a))
@@ -161,8 +187,8 @@ def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, devic
             chunk = 256
             for start in range(0, len(data), chunk):
                 part = data[start:start + chunk]
-                e = _Engine(4, 3, len(part), mc, seed)
-                for j, (p, keys, _) in enumerate(part):
+                e = _Engine(cfg.cols, cfg.rows, len(part), mc, seed)
+                for j, (p, keys, _, _) in enumerate(part):
                     e.b.set_root(j, p, keys)
                 run_engines([e], ev)
                 for j in range(len(part)):
@@ -171,7 +197,7 @@ def tablebase_accuracy(model: PVNet, cfg: Config, tb: Any, positions: int, devic
         wok = wall = dtm = 0
         decisive = 0
         resist = []
-        for (p, keys, an), m in zip(data, chosen):
+        for (p, keys, an, _), m in zip(data, chosen):
             mv = _move_value(an, m)
             keeps = mv["wdl"] == an[0]["wdl"]
             wall += keeps
@@ -199,21 +225,33 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--games", type=int, default=100)
     ap.add_argument("--sims", type=int, default=200)
     ap.add_argument("--ab-nodes", type=int, default=20000)
-    ap.add_argument("--tb", default="", help="dobutsu.tb for 4x3 accuracy metrics / tablebase opponent")
+    ap.add_argument("--tb", default="", help="exact tables, comma-separated (dobutsu.tb for 4x3, *.pktb from pk-tbgen): "
+                    "accuracy metrics / tablebase opponent")
+    ap.add_argument("--starts", default="", help="start positions for the accuracy metric, separated by ';' "
+                    "(default: train.eval_start_positions + selfplay.start_positions of the checkpoint)")
     ap.add_argument("--tb-positions", type=int, default=1000)
     ap.add_argument("--device", default="auto")
     args = ap.parse_args(argv)
     device = pick_device(args.device)
     model, cfg = load_model(args.checkpoint, device)
-    tb = core.Tablebase(args.tb) if args.tb else None
+    tables = load_tables(args.tb) if args.tb else []
+    tb = tables[0] if tables else None
     report: dict[str, Any] = {}
     if args.vs:
         opp: Any = args.vs
         if args.vs.endswith(".pt"):
             opp, _ = load_model(args.vs, device)
-        report["arena"] = arena(model, cfg, opp, args.games, device, args.sims, args.ab_nodes, tb)
-    if tb is not None and cfg.cols == 4 and cfg.rows == 3:
-        report["tablebase"] = tablebase_accuracy(model, cfg, tb, args.tb_positions, device, [0, args.sims])
+        report["arena"] = arena(model, cfg, opp, args.games, device, args.sims, args.ab_nodes, tb,
+                                start_positions=list(cfg.train.eval_start_positions) or None)
+    if tables:
+        starts = [x for x in args.starts.split(";") if x.strip()] or \
+            list(cfg.train.eval_start_positions) + list(cfg.selfplay.start_positions)
+        cov = covered_starts(tables, starts, cfg.cols, cfg.rows)
+        if cov:
+            report["tablebase"] = tablebase_accuracy(model, cfg, None, args.tb_positions, device, [0, args.sims], starts=cov)
+            report["tablebase"]["starts"] = [s for s, _ in cov]
+        else:
+            report["tablebase"] = "no start position is covered by the given tables"
     print(json.dumps(report, indent=2))
 
 

@@ -305,7 +305,7 @@ bool BatchMcts::externalMove(Slot& s) {
   if (c == Controller::Random) {
     auto mv = s.pos.legalMoves();
     m = mv[s.rng() % mv.size()];
-  } else if (c == Controller::Tablebase && tb_ && Tablebase3x4::compatible(s.pos)) {
+  } else if (c == Controller::Tablebase && tb_ && tb_->covers(s.pos)) {
     auto an = tb_->analyze(s.pos, false);
     if (!an.empty()) {
       std::vector<Move> best;
