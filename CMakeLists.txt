@@ -47,7 +47,7 @@ endif()
 # reproduce the notice).  Exposed as `pukapuka licenses` and pukapuka_az.licenses().
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE PK_PROJECT_LICENSE)
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/${DOBUTSU_DIR}/COPYING PK_DOBUTSU_COPYING)
-configure_file(${CMAKE_CURRENT_SOURCE_DIR}/tools/notices.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/pukapuka/notices.h @ONLY)
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/engine/notices.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/pukapuka/notices.h @ONLY)
 target_include_directories(pk_dobutsu PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 add_library(pk_tablebase STATIC tablebase/src/tablebase.cpp)
@@ -96,7 +96,7 @@ if(PK_WITH_CUDA)
 endif()
 
 if(PK_BUILD_TOOLS)
-  add_executable(pukapuka tools/cli.cpp)
+  add_executable(pukapuka engine/tools/cli.cpp)
   target_link_libraries(pukapuka PRIVATE pk_tbgen)
 
   enable_testing()
@@ -120,7 +120,7 @@ if(PK_BUILD_TOOLS)
   target_link_libraries(test_tbgen PRIVATE pk_tbgen)
   add_test(NAME tbgen COMMAND test_tbgen)
 
-  add_executable(bench_search tools/bench_search.cpp)
+  add_executable(bench_search crossval/bench_search.cpp)
   target_link_libraries(bench_search PRIVATE pk_tablebase)
 
   include(GNUInstallDirs)

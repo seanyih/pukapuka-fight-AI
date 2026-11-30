@@ -1,4 +1,4 @@
-# 3x4 完整求解表（PC 版精確解）
+# `tablebase/`：3x4 完整求解表（clausecker/dobutsu 包裝）
 
 ## 來源與檔案
 
@@ -6,12 +6,18 @@
   （已內含於 `tablebase/third_party/dobutsu/`，BSD 2-clause，散布時須保留 `COPYING`）。
 - **散布 `dobutsu.tb` 時**（例如附在 PC 版裡），請一併附上 `THIRD_PARTY_NOTICES.md`：
   表是 clausecker 的程式產生的，而且讀表的程式本身就是 BSD 授權的程式碼。
-- 產生：`pukapuka gentb --out dobutsu.tb --threads 4`（本環境 4 執行緒約 **38 秒**；
-  上游 `make dobutsu.tb` 結果相同）。Windows 原生 MSVC 不支援產生（需 pthread barrier），
-  請用 WSL / MinGW 產生，或直接拷貝產生好的檔案（檔案與平台無關）。
-- **實測大小：`dobutsu.tb` = 167,527,962 bytes（約 160 MiB）**，每個局面 1 byte。
-  使用者聽說的「約 160 MB」正確。xz 壓縮版見 validation.md。
-- Tanaka 2009 的 2 GB 檔案未查證（與本專案無關，未使用）。
+- 產生（約 40 秒，兩種方式結果相同）：
+
+```bash
+python -c "from pukapuka_az import core; core.Tablebase.generate('dobutsu.tb', 8)"
+```
+
+```bash
+build/pukapuka gentb --out dobutsu.tb --threads 8
+```
+
+  Windows 原生 MSVC 不支援產生（需 pthread barrier），請用 WSL 產生或直接拷貝（檔案與平台無關）。
+- 大小：`dobutsu.tb` = 167,527,962 bytes（約 160 MiB），每個局面 1 byte。
 
 ## 編碼（讀 `dobutsutable.h` / `poscode.c` 後確認）
 
@@ -71,25 +77,9 @@ CLI：`pukapuka analyze --start 4x3 --tb dobutsu.tb`（也可用環境變數 `PU
 
 ## 驗證
 
-見 [validation.md](validation.md)：Bellman 一致性 1,000,000 局面、鏡射 / 旋轉不變性、
+見 [docs/validation.md](../docs/validation.md)：Bellman 一致性 1,000,000 局面、鏡射 / 旋轉不變性、
 與 clausecker 自己的 `dobutsu` 程式比對 30,000 局面，全部 0 不一致。
 
-## 4x4：有沒有（部分）精確解？
+## 4x4
 
-**查詢結果（2026-11）：沒有找到任何公開的 4x4 動物將棋完全解或部分解。** 找到的相關成果：
-
-- 3x4 動物將棋：Tanaka 2009 完全解析（後手 78 手勝）；clausecker 的表獨立重現。
-- 「Flip Jungle」（4x4、棋子蓋牌的鬥獸棋變體）：5 子以下的殘局表。規則與本遊戲不同。
-- 鬥獸棋（Dou Shou Qi）：4 子以下的殘局表（van Rijn 2014）。
-- 「ごろごろどうぶつしょうぎ」（5x6 擴充版）：2013 年時尚未解析。
-
-**自己做 4x4 完整表的可行性**：
-- 本遊戲的棋子永遠不會離場（被吃 → 持駒），所以**不存在「少子殘局」**。
-  每個實戰局面都是全部 12 子（每方リーダー、クジラ、2 イルカ、2 カメ）。
-- 粗估局面數：未扣對稱時約 1×10^14。同樣算法下 3x4 的估計值是 3×10^9，實際編碼只有 2.5×10^8，
-  依此換算 4x4 約 10^12–10^13。即使每局面 2 bit 也要數百 GB 到 TB 級的記憶體與磁碟，
-  超出本專案範圍。
-
-**可行的「局部精確解」**：alpha-beta 找到的必勝 / 必敗分數（`WIN in N plies`）來自實際搜到的終局，
-在關閉 LMR 時就是證明過的結果。之後可以加一個「證明模式」：用不剪枝的搜尋重新確認必勝 / 必敗，
-讓 4x4 的殘盤戰術在 UI 上標示「精確」。
+4x4 的挑戰局（每方 4 子）由本專案自己的求解器 `pk-tbgen` 解出，見 [tbgen/README.md](../tbgen/README.md)。

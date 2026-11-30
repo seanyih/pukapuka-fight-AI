@@ -1,4 +1,4 @@
-// Head-to-head match: our alpha-beta (tools/pukapuka CLI) vs the reference tool's search.
+// Head-to-head match: our alpha-beta (pukapuka CLI) vs the reference tool's search.
 // usage: node match_vs_reference.mjs --src <index.html|URL> --bin build/pukapuka
 //            [--cols 4 --rows 4] [--games 20] [--ms 300] [--opening 2] [--maxplies 200]
 import { execFileSync } from 'node:child_process';

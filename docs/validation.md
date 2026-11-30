@@ -1,4 +1,4 @@
-# 驗證與基準（Checkpoint 1）
+# 驗證與基準
 
 所有數字都在本 repo 的開發環境（4 核 x86-64、無 GPU）實測。重現方式：
 
@@ -37,7 +37,7 @@ crossval/run_all.sh build dobutsu.tb [參考工具 index.html 或 URL] [clauseck
 
 > 第 3、4 節是在トライ規則確認前（`TryRule::AnyMove`）量測的；改為 `LeaderMove` 後的重測見文末附錄。
 
-`tools/bench_search`：從「70% 最佳手 / 30% 隨機安全手」的對局中抽 400 個「決策局面」
+`crossval/bench_search`：從「70% 最佳手 / 30% 隨機安全手」的對局中抽 400 個「決策局面」
 （沒有立即勝，且選擇會影響勝負類別、或在敗局中影響抵抗長度）。
 
 - `wdl_ok`：選的手保住理論結果（勝/和/負）的比例
@@ -89,23 +89,23 @@ crossval/run_all.sh build dobutsu.tb [參考工具 index.html 或 URL] [clauseck
 - 比對中發現一個慣例問題：「沒有合法手」的局面該算幾手。舊的 3x4 包裝在 clausecker 定義域外算「0 手後負」，
   定義域內卻是 clausecker 的「2 手後負」。已統一為後者（勝負不受影響，只差在極罕見的「無手可走」路線的手數）。
 
-## 5. AlphaZero 訓練套件
+## 5. 蒸餾模型（網頁版使用的 `web/models/*.pkn`）
 
-- `training/tests`（pytest，7 項）：動作編碼往返、合法手遮罩、鏡射對稱置換、旋轉不變、
-  MCTS 找到立即勝、Searcher 找到立即勝 —— 全部通過。
-- `pk-train --config training/configs/smoke.toml`：CPU 上 3 次迭代約 18 秒跑完自我對弈 → 訓練 →
-  對 alpha-beta 評估 → 求解表準確率 → ONNX 匯出（並以 onnxruntime 驗證輸出一致）。
-- 多執行緒 MCTS：1 與 4 執行緒在相同種子下產生完全相同的對局與樣本（每個 slot 有獨立亂數）；
-  對 alpha-beta / 求解表對手的 1,500 局壓力測試無錯誤。本環境單核心樹搜尋（假網路）約 68 萬模擬/秒，
-  3 執行緒約 157 萬。
-- moves-left head：舊 checkpoint（無此 head）與舊 replay 檔可直接續訓（head 自動補上）；
-  ONNX 有 4 個輸出（`pukapuka-pvnet-2`）。MCTS 加成的效果見 docs/encoding.md。
-- 3x4 蒸餾（`pk-distill`）：CPU 上 0.1M 參數模型 4 個 chunk（各 3 萬局面）後，
-  policy `wdl_ok` 0.94、MCTS32 `wdl_ok` 0.967、value 0.897。
-- 正式訓練的模型品質數據需在使用者的 GPU 上訓練後才有。
+<!-- TODO: 填入最終模型的數據（pk-eval 的求解表指標，random-starts 0.5） -->
 
-## 6. 尚未完成 / 待量測
+| 模型 | 參數 | 訓練資料 | policy `wdl_ok` | MCTS `wdl_ok` | `dtm_opt` | resistance |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3x4 (`4x3.pkn`) | | `dobutsu.tb` | | | | |
+| 4x4 (`4x4.pkn`) | | `4x4_W2D2T2` + `4x4_W2D4` | | | | |
 
-- 網頁版首次載入體積與每步回應時間（網頁版尚未實作）。
-- AlphaZero 模型在 3x4 全表抽樣上的命中率（等訓練完成；評估程式 `pk-eval --tb` 已就緒）。
-- 「網頁版 3x4 近似」與「PC 版 3x4 精確」的差距（同上）。
+重現：
+
+```bash
+pk-eval --checkpoint runs/4x3-distill/checkpoints/best.pt --tb dobutsu.tb --tb-positions 2000 --random-starts 0.5
+```
+
+## 6. 其他測試
+
+- `ctest --test-dir build`：規則引擎、clausecker 交叉驗證（20,000 局）、`pk-tbgen` 索引與小子力整表比對。
+- `python -m pytest training/tests -q`：動作編碼往返、合法手遮罩、鏡射 / 旋轉對稱、MCTS / Searcher 找到立即勝。
+- `node web/tests/check_engine.mjs`：WebAssembly 推理與 onnxruntime 輸出一致。

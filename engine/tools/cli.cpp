@@ -1,4 +1,4 @@
-// pukapuka — command line front end (Checkpoint 1; the GUI comes later).
+// pukapuka — command line front end (exact tables + alpha-beta).
 //
 //   pukapuka analyze [--start 4x3|4x4 | --pos "<pos>"] [--moves "m1 m2 ..."] [--time ms]
 //                    [--depth d] [--multipv k] [--tb dobutsu.tb] [--json]

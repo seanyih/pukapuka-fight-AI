@@ -1,5 +1,5 @@
 // Exact 3x4 (4 columns x 3 rows) tablebase probing, backed by the clausecker/dobutsu
-// tablebase (dobutsu.tb, 167,527,962 bytes).  See docs/tablebase.md.
+// tablebase (dobutsu.tb, 167,527,962 bytes).  See tablebase/README.md.
 #pragma once
 
 #include <optional>
