@@ -6,6 +6,7 @@ front end (PC app, web page, CLI wrapper) drives them:
 | Machine | Boards | Result | Where |
 | --- | --- | --- | --- |
 | **Exact 3x4 tablebase** | 4x3 only (the game's "3x4") | exact win/draw/loss + distance to the end | `tablebase/` (C++), `pukapuka_az.core.Tablebase` (Python), `pukapuka analyze --tb` (CLI) |
+| **Exact generic tables (`*.pktb`)** | 4x4 challenge set-ups with 4 pieces per side (material `W2D2T2`, `W2D4`) | same as above | `tbgen/` (C++ `pk::GenericTablebase`), `core.GenericTablebase` / `core.load_exact_table`, `pukapuka analyze --tb a.pktb,...`; made by `pk-tbgen` (docs/tbgen.md) |
 | **Alpha-beta search** | any (4x3, 4x4, ...) | approximate score; forced wins/losses it finds are reported as "WIN/LOSS in N plies" | `engine/` (C++), `pukapuka_az.core.Searcher`, `pukapuka analyze` |
 | **AlphaZero network + MCTS** | 4x3, 4x4 (one model per board) | approximate policy / value / moves left | ONNX models from `training/`, MCTS in `engine/src/mcts.cpp` (`pukapuka_az.core.BatchMcts`) |
 
@@ -268,6 +269,31 @@ build/pukapuka analyze --start 4x3 --tb dobutsu.tb --json
 The tablebase path can also be given via the environment variable `PUKAPUKA_TB`. If the
 file is missing or the position is not covered, the same command prints the alpha-beta
 JSON shown in 5.6.
+
+---
+
+### 4.6 Generic exact tables (`*.pktb`) and the common interface
+
+`pk::ExactOracle` is implemented by both `Tablebase3x4` and `GenericTablebase`:
+`covers(p)`, `probe(p)`, `analyze(p, replyStats)`, with the same value conventions and
+ordering as 4.3. A GUI should load every table it finds and, for each position, use the
+first one with `covers(p) == true`:
+
+```cpp
+std::vector<std::unique_ptr<pk::ExactOracle>> tables;   // dobutsu.tb, 4x4_W2D2T2.pktb, 4x4_W2D4.pktb
+// load: Tablebase3x4::load(path) for *.tb, GenericTablebase::load(path) for *.pktb
+for (auto& t : tables) if (t->covers(p)) { auto moves = t->analyze(p); /* exact */ break; }
+```
+
+```python
+tables = [core.load_exact_table(p) for p in ("dobutsu.tb", "4x4_W2D2T2.pktb", "4x4_W2D4.pktb")]
+t = next((t for t in tables if t.covers(p)), None)
+```
+
+`*.pktb` covers every position of its board size and material (both Leaders plus the
+listed totals, on the board or in hand), with `TryRule::LeaderMove`. Loading reads the
+whole file into RAM: 13.1 GiB for `W2D2T2`, 0.62 GiB for `W2D4`. The CLI accepts
+`--tb dobutsu.tb,4x4_W2D2T2.pktb,...` and picks the covering table per position.
 
 ---
 

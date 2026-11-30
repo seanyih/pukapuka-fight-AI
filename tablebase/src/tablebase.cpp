@@ -118,7 +118,8 @@ std::optional<TbValue> Tablebase3x4::probeRec(const Position& p, int depth) cons
     if (depth >= 8) return std::nullopt;
     Move buf[MAX_MOVES];
     int n = p.generate(buf);
-    TbValue best{-1, 0};
+    // no legal move: lost; counted as "loss in 2 plies" like clausecker's table and pk-tbgen
+    TbValue best{-1, 2};
     for (int i = 0; i < n; i++) {
       Position c = p;
       Outcome o = c.play(buf[i]);
@@ -146,19 +147,23 @@ std::optional<TbValue> Tablebase3x4::probe(const Position& p) const {
 }
 
 std::vector<TbMoveInfo> Tablebase3x4::analyze(const Position& p, bool replyStats) const {
+  if (!covers(p)) return {};
+  return analyzeByProbe(*this, p, replyStats);
+}
+
+std::vector<TbMoveInfo> analyzeByProbe(const ExactOracle& o, const Position& p, bool replyStats) {
   std::vector<TbMoveInfo> out;
-  if (!tb_ || !compatible(p)) return out;
   Move buf[MAX_MOVES];
   int n = p.generate(buf);
   for (int i = 0; i < n; i++) {
     TbMoveInfo info;
     info.move = buf[i];
     Position c = p;
-    Outcome o = c.play(buf[i]);
-    if (o != Outcome::None) {
+    Outcome o1 = c.play(buf[i]);
+    if (o1 != Outcome::None) {
       info.value = {1, 1};
     } else {
-      auto cvo = probeRec(c, 0);
+      auto cvo = o.probe(c);
       if (!cvo) return {};
       TbValue cv = *cvo;
       info.value = cv.parent();
@@ -170,7 +175,7 @@ std::vector<TbMoveInfo> Tablebase3x4::analyze(const Position& p, bool replyStats
           Position d = c;
           Outcome o2 = d.play(rb[j]);
           if (o2 != Outcome::None) { if (cv.wdl == 1) info.oppGoodReplies++; continue; }
-          auto rv = probeRec(d, 0);
+          auto rv = o.probe(d);
           if (rv && rv->parent().wdl == cv.wdl) info.oppGoodReplies++;
         }
       }
@@ -179,7 +184,6 @@ std::vector<TbMoveInfo> Tablebase3x4::analyze(const Position& p, bool replyStats
   }
   std::stable_sort(out.begin(), out.end(), [](const TbMoveInfo& a, const TbMoveInfo& b) {
     if (a.value.rank() != b.value.rank()) return a.value.rank() > b.value.rank();
-    // equal value: prefer moves after which the opponent has fewer good replies
     double fa = a.oppReplies ? double(a.oppGoodReplies) / a.oppReplies : 1.0;
     double fb = b.oppReplies ? double(b.oppGoodReplies) / b.oppReplies : 1.0;
     return fa < fb;

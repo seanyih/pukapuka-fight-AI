@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <stdexcept>
 
 #include "pukapuka/nn.hpp"
 
@@ -40,8 +41,22 @@ void policyTarget(const std::vector<TbMoveInfo>& an, const Position& p, const Tb
 
 }  // namespace
 
-TbDataset generateTbDataset(const Tablebase3x4& tb, const TbDatasetConfig& cfg) {
-  const Geometry& g = Geometry::get(4, 3);
+TbDataset generateTbDataset(const std::vector<const ExactOracle*>& oracles, const TbDatasetConfig& cfg) {
+  // start positions and the oracle that covers each of them
+  std::vector<Position> starts;
+  std::vector<const ExactOracle*> startOracle;
+  if (cfg.startPositions.empty()) starts.push_back(Position::initial(Geometry::get(4, 3)));
+  for (auto& s : cfg.startPositions) starts.push_back(Position::fromString(s));
+  for (auto& p : starts) {
+    const ExactOracle* o = nullptr;
+    for (auto* x : oracles)
+      if (x && x->covers(p)) { o = x; break; }
+    if (!o) throw std::invalid_argument("no tablebase covers the start position " + p.toString());
+    if (p.g->cols != starts[0].g->cols || p.g->rows != starts[0].g->rows)
+      throw std::invalid_argument("all start positions must have the same board size");
+    startOracle.push_back(o);
+  }
+  const Geometry& g = *starts[0].g;
   const int I = nn::numInputs(g), A = nn::numActions(g);
   int nthreads = 1;
 #ifdef PK_HAVE_OPENMP
@@ -57,7 +72,9 @@ TbDataset generateTbDataset(const Tablebase3x4& tb, const TbDatasetConfig& cfg) 
     std::mt19937_64 rng(cfg.seed * 0x9E3779B97F4A7C15ULL + uint64_t(t) * 104729 + 7);
     std::uniform_real_distribution<float> uni(0, 1);
     while (d.count < perThread) {
-      Game game(Position::initial(g));
+      const size_t si = rng() % starts.size();
+      const ExactOracle& tb = *startOracle[si];
+      Game game(starts[si]);
       int opening = cfg.randomOpeningPlies > 0 ? int(rng() % (cfg.randomOpeningPlies + 1)) : 0;
       for (int ply = 0; ply < cfg.maxPlies && !game.over() && d.count < perThread; ply++) {
         const Position& p = game.position();

@@ -113,6 +113,19 @@ pk-distill --tb dobutsu.tb --config training/configs/4x3.toml --out runs/4x3-dis
 - `pk-train`（自我對弈）的結果仍然有價值：可以量測純 AlphaZero 與標準答案的差距，
   作為訓練 4x4 之前的驗證。
 
+### 4x4 挑戰局：從 pk-tbgen 的精確表蒸餾
+
+4 子挑戰局的兩組子力都可以用 `pk-tbgen` 完整求解（見 `docs/tbgen.md`）。有了表之後：
+
+```bash
+pk-distill --tb 4x4_W2D2T2.pktb,4x4_W2D4.pktb --config training/configs/4x4.toml --out runs/4x4-distill
+```
+
+- 盤面大小取自設定檔。對局從 `selfplay.start_positions` 開始，沒有表覆蓋的開局（例如標準 6 子）會略過並提示。
+- 自我對弈訓練也能用這些表當精確指標：`--set train.tablebase=4x4_W2D2T2.pktb,4x4_W2D4.pktb`。
+  有表覆蓋的評估開局會改用精確的最佳模型判定，其他情況維持對戰 gating。
+- 讀表會把整個檔案讀進 RAM（子力組 A 13.1 GiB）。
+
 ### 4x4
 
 ```bash

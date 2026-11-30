@@ -14,6 +14,7 @@
 #include <exception>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -21,6 +22,7 @@
 #include "pukapuka/notices.h"
 #include "pukapuka/search.hpp"
 #include "pukapuka/tablebase.hpp"
+#include "pukapuka/tbgen_io.hpp"
 
 using namespace pk;
 
@@ -82,11 +84,16 @@ struct Analysis {
   std::string json;
 };
 
-Analysis analyse(const Position& p, const std::vector<uint64_t>& hist, Tablebase3x4* tb, const SearchLimits& lim,
+using Tables = std::vector<std::unique_ptr<ExactOracle>>;
+
+Analysis analyse(const Position& p, const std::vector<uint64_t>& hist, const Tables& tables, const SearchLimits& lim,
                  Searcher& searcher) {
   Analysis A;
   std::ostringstream js;
-  if (tb && tb->loaded() && Tablebase3x4::compatible(p)) {
+  const ExactOracle* tb = nullptr;
+  for (auto& t : tables)
+    if (t->covers(p)) { tb = t.get(); break; }
+  if (tb) {
     auto moves = tb->analyze(p, true);
     auto v = tb->probe(p);
     if (v && !moves.empty()) {
@@ -136,17 +143,28 @@ void printAnalysis(const Analysis& A, size_t maxLines) {
   if (!A.exact) std::printf("  (approximate result — not proven optimal)\n");
 }
 
-bool loadTB(Tablebase3x4& tb, const std::map<std::string, std::string>& a) {
+// --tb (or PUKAPUKA_TB): comma-separated list of dobutsu.tb (4x3) and *.pktb (pk-tbgen) files
+Tables loadTB(const std::map<std::string, std::string>& a) {
+  Tables out;
+  std::string spec;
+  if (a.count("tb")) spec = a.at("tb");
+  else if (const char* env = std::getenv("PUKAPUKA_TB")) spec = env;
+  std::stringstream ss(spec);
   std::string path;
-  if (a.count("tb")) path = a.at("tb");
-  else if (const char* env = std::getenv("PUKAPUKA_TB")) path = env;
-  if (path.empty()) return false;
-  std::string err;
-  if (!tb.load(path, &err)) {
-    std::fprintf(stderr, "warning: tablebase not loaded (%s); falling back to approximate search\n", err.c_str());
-    return false;
+  while (std::getline(ss, path, ',')) {
+    if (path.empty()) continue;
+    std::string err;
+    if (path.size() > 5 && path.substr(path.size() - 5) == ".pktb") {
+      auto t = std::make_unique<GenericTablebase>();
+      if (t->load(path, &err)) out.push_back(std::move(t));
+      else std::fprintf(stderr, "warning: %s not loaded (%s)\n", path.c_str(), err.c_str());
+    } else {
+      auto t = std::make_unique<Tablebase3x4>();
+      if (t->load(path, &err)) out.push_back(std::move(t));
+      else std::fprintf(stderr, "warning: tablebase not loaded (%s); falling back to approximate search\n", err.c_str());
+    }
   }
-  return true;
+  return out;
 }
 
 SearchLimits limitsFrom(const std::map<std::string, std::string>& a) {
@@ -172,8 +190,7 @@ uint64_t perft(const Position& p, int d) {
 }
 
 int cmdPlay(const std::map<std::string, std::string>& a) {
-  Tablebase3x4 tb;
-  loadTB(tb, a);
+  Tables tb = loadTB(a);
   SearchLimits lim = limitsFrom(a);
   lim.multiPV = std::max(lim.multiPV, 5);
   Searcher searcher(64);
@@ -215,10 +232,10 @@ int cmdPlay(const std::map<std::string, std::string>& a) {
         std::printf("  %s (%s)\n", game.position().moveToString(m).c_str(), game.position().moveToJapanese(m).c_str());
     } else if (cmd == "hint" || cmd == "analyze") {
       if (game.over()) { show(); continue; }
-      printAnalysis(analyse(game.position(), game.keys(), &tb, lim, searcher), 10);
+      printAnalysis(analyse(game.position(), game.keys(), tb, lim, searcher), 10);
     } else if (cmd == "go") {
       if (game.over()) { show(); continue; }
-      auto A = analyse(game.position(), game.keys(), &tb, lim, searcher);
+      auto A = analyse(game.position(), game.keys(), tb, lim, searcher);
       std::string mv = A.lines.empty() ? "" : A.lines[0].substr(0, A.lines[0].find(' '));
       Move m = game.position().parseMove(mv);
       std::printf("engine plays %s (%s)\n", mv.c_str(), A.value.c_str());
@@ -258,7 +275,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr,
                  "usage: %s analyze|play|gentb|perft [options]\n"
                  "  analyze [--start 4x3|4x4 | --pos \"<pos>\"] [--moves \"..\"] [--time ms] [--depth d] [--multipv k]\n"
-                 "          [--tb dobutsu.tb] [--json]\n"
+                 "          [--tb dobutsu.tb,4x4_W2D2T2.pktb,...] [--json]\n"
                  "  play    [--start 4x3|4x4] [--tb dobutsu.tb] [--time ms]\n"
                  "  gentb   [--out dobutsu.tb] [--threads n]\n"
                  "  perft   [--start ..|--pos ..] --depth d\n"
@@ -271,8 +288,7 @@ int main(int argc, char** argv) {
   auto a = parseArgs(argc, argv, 2);
   try {
     if (cmd == "analyze") {
-      Tablebase3x4 tb;
-      loadTB(tb, a);
+      Tables tb = loadTB(a);
       Game game(startPosition(a));
       if (a.count("moves")) {
         std::istringstream in(a.at("moves"));
@@ -289,7 +305,7 @@ int main(int argc, char** argv) {
       SearchLimits lim = limitsFrom(a);
       if (!a.count("multipv")) lim.multiPV = 3;
       Searcher searcher(64);
-      auto A = analyse(game.position(), game.keys(), &tb, lim, searcher);
+      auto A = analyse(game.position(), game.keys(), tb, lim, searcher);
       if (a.count("json")) std::printf("%s\n", A.json.c_str());
       else {
         std::printf("%s", game.position().pretty().c_str());
