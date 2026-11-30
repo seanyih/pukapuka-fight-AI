@@ -276,8 +276,15 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
   .panel-toggle { display: none; }
   .panel.collapsed { width: auto; }
   .panel.collapsed .panel-body { visibility: visible; }
-  .setup-mode .stage-inner { gap: 8px; }
-  .pal-item { width: 40px; height: 40px; }
+  .pal-item { width: 44px; height: 44px; }
+  /* setup mode: no solver, palettes below the board, no page scrolling */
+  html.setup-mode, .setup-mode body { overflow-y: hidden; overscroll-behavior: none; }
+  .setup-mode .panel { display: none; }
+  .setup-mode .stage-inner { flex-direction: column; align-items: stretch; gap: 10px; }
+  .setup-mode .board-col { order: -1; }
+  .palette { flex-direction: row; padding-top: 0; }
+  .palette.left { align-self: flex-start; margin-left: 22px; }
+  .palette.right { align-self: flex-end; }
   .topbar { gap: 2px; padding: 0 8px; }
   .seg button { padding: 4px 9px; }
   .lang-btn { padding: 0 6px; }
@@ -285,8 +292,19 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
 @media (max-width: 1040px) {
   .title { display: none; }
 }
-@media (max-width: 400px) {
-  #lang-name { display: none; }
+@media (max-width: 480px) {
+  #lang-name, #gh-link { display: none; }
+  .tb-btn.size { min-width: 40px; padding: 0 6px; }
+  .tb-btn.text { padding: 0 5px; }
+  .topbar { gap: 0; padding: 0 6px; }
+  .tb-btn.icon { width: 30px; }
+  .seg button { padding: 4px 7px; }
+}
+@media (max-width: 360px) {
+  .topbar { font-size: 12px; }
+  .tb-btn.size { min-width: 34px; padding: 0 3px; }
+  .tb-btn.text, .lang-btn { padding: 0 3px; }
+  .seg button { padding: 4px 5px; }
 }
 
 /* ---------- notice & tutorial ---------- */

@@ -237,7 +237,9 @@ function ringSvg(type, side) {
 
 function render() {
   const setup = S.mode === "setup";
-  document.body.classList.toggle("setup-mode", setup);
+  const root = document.documentElement;
+  if (setup && !root.classList.contains("setup-mode")) window.scrollTo(0, 0);
+  root.classList.toggle("setup-mode", setup);
   document.title = t("title");
   $("title").textContent = t("title");
 
