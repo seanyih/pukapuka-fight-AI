@@ -27,8 +27,11 @@ CONTROLLERS = {
 
 
 def arena(model: PVNet, cfg: Config, opponent: Any, games: int, device: torch.device, simulations: int | None = None,
-          ab_nodes: int = 20000, tb: Any = None, seed: int = 7) -> dict[str, Any]:
+          ab_nodes: int = 20000, tb: Any = None, seed: int = 7, start_positions: list | None = None) -> dict[str, Any]:
     """Plays `games` games (half with the model as SELF/先手, half as OPP/後手).
+
+    Openings are paired: the i-th game of each half starts with the same random opening
+    (`train.eval_opening_plies` plies), so every opening is played with both colours.
 
     `opponent` is "alphabeta", "random", "tablebase" or another PVNet."""
     ev = NetEvaluator(model, device, cfg.train.amp)
@@ -39,12 +42,15 @@ def arena(model: PVNet, cfg: Config, opponent: Any, games: int, device: torch.de
         mc = make_mcts_config(sp, selfplay=False)
         if simulations:
             mc.simulations = simulations
-        mc.random_opening_plies = 2  # small opening diversity so that games differ
+        mc.random_opening_plies = cfg.train.eval_opening_plies
         mc.alphabeta_nodes = ab_nodes
         mc.threads = cfg.selfplay.threads or default_threads(1)
         if ev_opp is None:
             mc.set_controller(1 - model_side, CONTROLLERS[opponent])
-        e = _Engine(cfg.cols, cfg.rows, max(1, min(games // 2, 256)), mc, seed + model_side)
+        # same seed and one game per slot for both halves -> identical openings in both colours
+        e = _Engine(cfg.cols, cfg.rows, max(1, games // 2), mc, seed)
+        if start_positions:
+            e.b.set_start_positions(list(start_positions))
         if tb is not None:
             e.b.set_tablebase(tb)
         e.b.set_game_limit(games // 2)
@@ -69,7 +75,11 @@ def arena(model: PVNet, cfg: Config, opponent: Any, games: int, device: torch.de
         out[name] = {"win": w, "draw": d, "loss": l, "avg_plies": float(np.mean([r["plies"] for r in recs])) if recs else 0}
         total += (w, d, l)
     n = max(1, total.sum())
-    out["score"] = float((total[0] + 0.5 * total[1]) / n)
+    score = float((total[0] + 0.5 * total[1]) / n)
+    out["score"] = score
+    # rough 95% interval (games are paired, so this is slightly conservative)
+    var = (total[0] * (1 - score) ** 2 + total[1] * (0.5 - score) ** 2 + total[2] * score ** 2) / n
+    out["score_95"] = [max(0.0, score - 1.96 * (var / n) ** 0.5), min(1.0, score + 1.96 * (var / n) ** 0.5)]
     return out
 
 

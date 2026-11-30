@@ -119,6 +119,31 @@ pk-distill --tb dobutsu.tb --config training/configs/4x3.toml --out runs/4x3-dis
 pk-train --config training/configs/4x4.toml
 ```
 
+### 子數較少的挑戰局（4 子、5 子開局等）
+
+預設所有自我對弈都從標準 6 子開局開始。網路的輸入是逐子平面，看得懂任何子力組成，
+但**沒在訓練中看過的開局，下得會比較差**（alpha-beta 不受影響）。兩種做法，可以同時使用：
+
+- 已知挑戰局：在設定檔加 `selfplay.start_positions = ["4x4 D..d/LTtw/WTtl/D..d - S", "4x4 ...", ...]`。
+  每局從清單中隨機選一個開始，要保留標準開局就把它也列進去。記法見 `docs/rules.md`。
+- 未知挑戰局：`selfplay.reduced_start_prob = 0.3`、`selfplay.reduced_start_max_remove = 2`。
+  30% 的對局在開始時，每方隨機拿掉 0–2 個非リーダー的子。
+
+評估預設只用標準開局；用 `train.eval_start_positions` 把挑戰局也加入評估（見第 7 節）。
+
+例：已記錄的 4 子挑戰局（第 1 欄由一到四：クジラ、リーダー、イルカ、イルカ；第 4 欄點對稱）：
+
+```toml
+[selfplay]
+start_positions = ["4x4 D..d/LTtw/WTtl/D..d - S", "4x4 W..d/L..d/D..l/D..w - S"]
+reduced_start_prob = 0.3
+
+[train]
+eval_start_positions = ["4x4 D..d/LTtw/WTtl/D..d - S", "4x4 W..d/L..d/D..l/D..w - S"]
+```
+
+在既有的 6 子模型上直接加這些設定續訓即可（不需要 `--fresh`，模型大小不變）。
+
 - **會自動停止**（見第 7 節），不需要盯著；
 - 中斷後**重下同一個指令就會從 `runs/<board>/checkpoints/latest.pt` 續訓**（`--fresh` 從頭開始）。
 - 任何設定都可用 `--set 區段.鍵=值` 覆寫，例如 `--set selfplay.simulations=400 --set train.iterations=500`。
@@ -199,6 +224,22 @@ pk-train --config training/configs/4x4.toml
 | 其他情況（4x4，或沒有求解表的 3x4） | 與目前的 `best.pt` 對戰 `gate_games` 局（各半先後手），得分率 ≥ `gate_threshold`（0.55） |
 
 每次評估也會與 alpha-beta 對戰（`vs_alphabeta.score`），只用來監控，不參與最佳模型判定。
+
+注意事項：
+- 4x4 只看 `vs_best.score`（對目前 `best.pt` 的得分率，和局算 0.5）。例如 `vs best 0.53`
+  表示比最佳模型略強，但沒達到 0.55 的門檻，所以顯示 no improvement。
+  只要還沒升級，比較對象就一直是同一個舊 best，所以分數可能逐次上升（0.48 → 0.51 → 0.54）卻都還沒升級。
+- **自我對弈永遠使用最新的模型**，「沒有進步」不會拖慢訓練，只影響 `best.pt` 與 patience 停止條件。
+- 對戰是「成對開局」：每個隨機開局（`train.eval_opening_plies`，預設最多 4 手）都用兩種顏色各下一次，
+  log 中的 `score_95` 是得分率的粗略 95% 區間。100 局大約 ±0.05，所以 0.55 的門檻只是「有點把握」。
+  想要更穩：`train.gate_games=200`（區間約 ±0.035），或把 `train.patience` 調大到 12–16。
+- **最終 gate（沒有求解表的訓練，例如 4x4）**：訓練結束時自動執行。
+  - 候選者有兩個：`runner_up.pt`（上次升級以來 `vs_best` 最高、但沒達門檻的模型），以及 `latest.pt`。
+  - 各自與 `best.pt` 下 `train.final_gate_games`（預設 400）局成對開局的對戰。
+  - 得分 ≥ `train.final_gate_threshold`（預設 0.52）就取代 `best.pt` 與 `onnx/best.onnx`。
+  - 結果寫進 `final_gate.json`。用 Ctrl+C 中斷後，可以手動執行：`pk-final --run runs/4x4`。
+- `train.eval_start_positions = [...]`：評估對戰（vs alpha-beta、gating、最終 gate）使用的開局，
+  空 = 只用標準開局。若訓練了挑戰局，建議把標準開局與挑戰局都列進來。
 
 新的最佳模型會存成 `checkpoints/best.pt` 與 `onnx/best.onnx` + `best.json`；狀態記在 `best.json`。
 
