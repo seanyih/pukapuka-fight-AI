@@ -32,8 +32,8 @@
 
 | 模型 | 參數 | 訓練資料 | policy `wdl_ok` | MCTS `wdl_ok` | `dtm_opt` | resistance |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3x4 (`4x3.pkn`) | | `dobutsu.tb` | | | | |
-| 4x4 (`4x4.pkn`) | | `4x4_W2D2T2` + `4x4_W2D4` | | | | |
+| 3x4 (`4x3.pkn`) | 6x64 | `dobutsu.tb` | | | | |
+| 4x4 (`4x4.pkn`) | 10x182 | `4x4_W2D2T2` + `4x4_W2D4` | | | | |
 
 重現：
 
