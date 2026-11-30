@@ -9,7 +9,5 @@ training/build/
 .pytest_cache/
 *.onnx
 
-# exact tables are distributed via GitHub Releases, not git
-tables/*.pktb
-tables/*.pktb.xz
-tables/*.pktb.xz.part*
+# exact tables are distributed via GitHub Releases (download into tables/), not git
+tables/

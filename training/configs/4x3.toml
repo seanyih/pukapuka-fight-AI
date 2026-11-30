@@ -16,7 +16,7 @@ dirichlet_alpha = 0.3
 temperature_plies = 12
 random_opening_plies = 2
 max_plies = 300
-# challenge stages of the game (training/configs/challenge_4x3.txt, from tools/holodori_stages.py); #51 is the standard set-up
+# challenge stages of the game; #51 is the standard set-up
 start_positions = [
   "4x3 D..w/WT.l/LDT. - S",
   "4x3 DW.l/L.../.WD. tt S",

@@ -117,7 +117,7 @@ def random_starts_for(starts: list[tuple[str, Any]], n: int, seed: int) -> list[
 
 def sample_tb_positions(tb: Any, n: int, seed: int = 3, starts: list[tuple[str, Any]] | None = None,
                         random_start_prob: float = 0.0) -> list[tuple[Any, list[int], list[dict], Any, bool]]:
-    """Decision positions from noisy near-optimal games (same procedure as tools/bench_search).
+    """Decision positions from noisy near-optimal games.
 
     `starts`: (position string, table) pairs; default: the 4x3 start with table `tb`.
     `random_start_prob`: share of games that start from a uniformly random position with the

@@ -1,4 +1,4 @@
-// Position model for the board UI, in the engine's text format (docs/ENGINE_API.md 2.3):
+// Position model for the board UI, in the engine's text format (docs/rules.md):
 //   "4x3 D..w/LTtl/W..d - S"   uppercase = SELF (0, blue), lowercase = OPP (1, orange)
 // The engine (WebAssembly) is the single source of truth for the rules; this module only
 // reads / writes the format so the board can be drawn and edited.
