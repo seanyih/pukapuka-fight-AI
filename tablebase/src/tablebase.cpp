@@ -118,7 +118,8 @@ std::optional<TbValue> Tablebase3x4::probeRec(const Position& p, int depth) cons
     if (depth >= 8) return std::nullopt;
     Move buf[MAX_MOVES];
     int n = p.generate(buf);
-    TbValue best{-1, 0};
+    // no legal move: lost; counted as "loss in 2 plies" like clausecker's table and pk-tbgen
+    TbValue best{-1, 2};
     for (int i = 0; i < n; i++) {
       Position c = p;
       Outcome o = c.play(buf[i]);

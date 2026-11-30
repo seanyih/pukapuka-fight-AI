@@ -75,7 +75,7 @@ cmp 4x4_W2D4.pktb 4x4_W2D4_gpu.pktb && echo identical
 
 （Windows：`fc /b 4x4_W2D4.pktb 4x4_W2D4_gpu.pktb`）
 
-接著算子力組 A。`--verify` 會在算完後，用主規則引擎隨機抽查一百萬個局面的一致性：
+接著算子力組 A。`--verify` 會在算完後，用主規則引擎隨機抽查一百萬個局面的一致性（也可以事後對已存在的表執行：`--load 檔案 --verify N`）：
 
 ```bash
 build/pk-tbgen --board 4x4 --material W2D2T2 --out 4x4_W2D2T2.pktb --gpu --verify 1000000
@@ -124,4 +124,5 @@ pk-distill --tb 4x4_W2D2T2.pktb,4x4_W2D4.pktb --config training/configs/4x4.toml
   - 7 種小子力（含カメ升變、相同棋子、3x3 / 4x3 / 3x4 / 4x4 盤），把整張表算完，
     與「只用主規則引擎建圖」的獨立求解器逐局面比對：0 差異。
 - 子力組 B 的實際求解：抽查 200,000 局面，0 不一致。
-- 3x4 標準子力用 pk-tbgen 重新求解，再與 clausecker 的表逐局面比對：見 `docs/validation.md`。
+- 3x4 標準子力用 pk-tbgen 從頭求解（4 執行緒 13 分鐘，87 輪），與 clausecker 的表逐局面比對：
+  **1,495,575,173 局面 0 差異**（含手數）。
