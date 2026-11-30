@@ -37,6 +37,7 @@ svg { display: block; }
 
 /* ---------- top bar ---------- */
 .topbar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -61,6 +62,11 @@ svg { display: block; }
 .tb-btn.icon { width: 34px; padding: 0; justify-content: center; }
 .tb-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tb-btn svg.fill { fill: currentColor; stroke: none; }
+.tb-btn.text { color: var(--muted); }
+.tb-btn.text:hover { color: var(--text); }
+#clear-btn { display: none; }
+.setup-mode #clear-btn { display: inline-flex; }
+.title { position: absolute; left: 50%; transform: translateX(-50%); font-weight: 700; font-size: 15px; white-space: nowrap; pointer-events: none; }
 .tb-btn.size { font-family: var(--mono); font-weight: 600; min-width: 52px; justify-content: center; }
 .tb-btn:disabled { opacity: 0.3; }
 
@@ -93,7 +99,7 @@ svg { display: block; }
 
 /* ---------- layout ---------- */
 .main { flex: 1; display: flex; min-height: 0; }
-.stage { flex: 1; min-width: 0; overflow: auto; display: flex; justify-content: center; padding: 28px 14% 40px 0; }
+.stage { flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; display: flex; justify-content: center; padding: 28px 16px 40px 0; }
 .stage-inner { position: relative; display: flex; align-items: flex-start; gap: 22px; margin: auto 0; }
 
 /* ---------- board ---------- */
@@ -121,10 +127,6 @@ svg { display: block; }
   gap: var(--gap);
   position: relative;
 }
-/* try zones: our target is the right edge, the opponent's the left edge */
-.board::before, .board::after { content: ""; position: absolute; top: 4px; bottom: 4px; width: 3px; border-radius: 2px; }
-.board::before { left: -10px; background: var(--opp); opacity: 0.45; }
-.board::after { right: -10px; background: var(--self); opacity: 0.45; }
 
 .cell { position: relative; border-radius: 14px; background: var(--cell); cursor: pointer; }
 .cell:hover { background: var(--cell-hover); }
@@ -238,6 +240,7 @@ svg { display: block; }
 .row.check { justify-content: flex-start; cursor: pointer; }
 .row.check input { margin: 0; width: 16px; height: 16px; accent-color: var(--accent-ink); }
 .solver-name { font-weight: 600; }
+.settings { display: flex; flex-direction: column; gap: 12px; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
 
 .sec { position: relative; display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
@@ -279,6 +282,27 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
   .seg button { padding: 4px 9px; }
   .lang-btn { padding: 0 6px; }
 }
+@media (max-width: 1040px) {
+  .title { display: none; }
+}
 @media (max-width: 400px) {
   #lang-name { display: none; }
 }
+
+/* ---------- notice & tutorial ---------- */
+.primary { background: var(--accent); color: #07343a; font-weight: 600; padding: 7px 16px; border-radius: 7px; }
+.primary:hover { filter: brightness(0.96); }
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(43, 41, 36, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal-box { width: min(460px, 100%); background: #fff; border-radius: 12px; padding: 24px 24px 18px; box-shadow: 0 12px 40px rgba(40, 32, 16, 0.18); }
+.modal-box p { margin: 0 0 18px; line-height: 1.75; }
+.modal-actions { display: flex; justify-content: flex-end; }
+.notice-open .lang { z-index: 60; }
+
+.tour { position: fixed; inset: 0; z-index: 40; }
+.tour-spot { position: fixed; border-radius: 10px; box-shadow: 0 0 0 200vmax rgba(43, 41, 36, 0.5); transition: all 0.2s ease; pointer-events: none; }
+.tour-box { position: fixed; width: 300px; background: #fff; border-radius: 10px; padding: 16px 16px 12px; box-shadow: 0 10px 30px rgba(40, 32, 16, 0.18); transition: left 0.2s, top 0.2s; }
+.tour-box p { margin: 0 0 14px; line-height: 1.7; }
+.tour-foot { display: flex; align-items: center; gap: 8px; }
+.tour-count { flex: 1; color: var(--muted); font: 12px var(--mono); }
+.tour-skip { color: var(--muted); padding: 7px 8px; }
+.tour-skip:hover { color: var(--text); }
