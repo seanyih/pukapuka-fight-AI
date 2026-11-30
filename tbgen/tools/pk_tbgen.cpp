@@ -4,6 +4,7 @@
 //   pk-tbgen --board 4x4 --material W2D2T2 --out 4x4_W2D2T2.pktb [--gpu [--device 0] | --threads 16]
 //            [--verify 1000000]
 //   pk-tbgen --board 4x3 --material W2D2T2 --out check.pktb --compare-dobutsu dobutsu.tb   (validation)
+//   pk-tbgen --board 4x4 --material W2D2T2 --load 4x4_W2D2T2.pktb --verify 1000000        (check a table)
 //
 // Material: W = Whale (クジラ), D = Dolphin (イルカ), T = Turtle (カメ, golden included), totals for
 // both sides together; the two Leaders are always present.  Rules: TryRule::LeaderMove.
@@ -57,15 +58,25 @@ int main(int argc, char** argv) {
   std::printf("memory: CPU solver %.2f GiB RAM; GPU solver %.2f GiB VRAM + %.2f GiB RAM; table file %.2f GiB\n",
               (T.total + T.total / 8) / gib, (T.total / 4 + T.total / 8) / gib, T.total / gib, T.total / gib);
   if (a.count("estimate")) return 0;
-  if (!a.count("out")) {
+  if (!a.count("out") && !a.count("load")) {
     std::fprintf(stderr, "--out FILE.pktb is required\n");
     return 2;
   }
 
   std::vector<int8_t> values;
+  std::string err;
+  GenericTablebase tb;
+  if (a.count("load")) {  // check an existing table instead of solving
+    if (!tb.load(a["load"], &err)) {
+      std::fprintf(stderr, "%s\n", err.c_str());
+      return 1;
+    }
+    a["out"] = a["load"];
+  }
   auto t0 = std::chrono::steady_clock::now();
-  int rounds;
-  if (a.count("gpu")) {
+  int rounds = 0;
+  if (a.count("load")) {
+  } else if (a.count("gpu")) {
     if (!cudaAvailable()) {
       std::fprintf(stderr, "this build has no CUDA support (rebuild with the CUDA toolkit installed), or no GPU found\n");
       return 1;
@@ -74,6 +85,8 @@ int main(int argc, char** argv) {
   } else {
     rounds = solveCpu(T, values, a.count("threads") ? std::atoi(a["threads"].c_str()) : 0, logLine);
   }
+  if (a.count("load")) goto checks;
+  {
   double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   uint64_t wins = 0, losses = 0, draws = 0;
   int longest = 0;
@@ -85,16 +98,16 @@ int main(int argc, char** argv) {
               rounds, (unsigned long long)wins, (unsigned long long)draws, (unsigned long long)losses, longest);
   if (rounds > 127)
     std::printf("note: more than 127 rounds; distances beyond 253 plies are stored as 253 (results stay exact)\n");
-  std::string err;
   if (!writeTable(a["out"], T, values, rounds, &err)) {
     std::fprintf(stderr, "%s\n", err.c_str());
     return 1;
   }
   std::printf("wrote %s\n", a["out"].c_str());
+  }
 
   // Optional checks on the result -------------------------------------------------------
-  GenericTablebase tb;
-  if (a.count("verify") || a.count("compare-dobutsu")) {
+checks:
+  if (!a.count("load") && (a.count("verify") || a.count("compare-dobutsu"))) {
     if (!tb.load(a["out"], &err)) {
       std::fprintf(stderr, "reload failed: %s\n", err.c_str());
       return 1;
@@ -144,7 +157,7 @@ int main(int argc, char** argv) {
       auto rv = ref.probe(p);
       if (!rv) { skipped++; continue; }
       compared++;
-      TbValue v = toTbValue(values[i]);
+      TbValue v = *tb.probe(p);
       if (!(v == *rv) && ++diff <= 10) std::printf("dobutsu mismatch: %s ours %s clausecker %s\n", p.toString().c_str(), v.str().c_str(), rv->str().c_str());
     }
     std::printf("compare with clausecker: %llu positions compared, %llu differ, %llu not covered by the 3x4 tablebase\n",

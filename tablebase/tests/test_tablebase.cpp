@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
     if (!v) { uncovered++; continue; }
     Move buf[MAX_MOVES];
     int m = p.generate(buf);
-    TbValue best{-1, 0};
+    TbValue best{-1, 2};  // no legal move: loss in 2 plies (clausecker convention)
     bool ok = true;
     for (int k = 0; k < m; k++) {
       Position c = p;
