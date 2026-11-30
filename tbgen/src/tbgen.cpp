@@ -172,8 +172,8 @@ int solveCpu(const Tables& T, std::vector<int8_t>& values, int threads, const Lo
   return round - 1;
 }
 
-void applyFresh(std::vector<int8_t>& values, const uint32_t* fresh, uint64_t words, int8_t val) {
-  int8_t* v = values.data();
+void applyFresh(std::vector<int8_t>& values, const uint32_t* fresh, uint64_t words, int8_t val, uint64_t firstWord) {
+  int8_t* v = values.data() + firstWord * 32;
 #ifdef PK_HAVE_OPENMP
 #pragma omp parallel for schedule(static)
 #endif
@@ -228,6 +228,24 @@ bool covers(const Tables& T, const Position& p) {
     c[2] += popcount(p.typeBB[s][TURTLE]) + popcount(p.typeBB[s][GOLDEN]) + p.hand[s][2];
   }
   return c[0] == T.count[0] && c[1] == T.count[1] && c[2] == T.count[2];
+}
+
+Position toPosition(const Tables& T, const State& s) {
+  Position p(Geometry::get(T.cols, T.rows, TryRule::LeaderMove));
+  for (int q = 0; q < T.n; q++)
+    if (s.sq[q]) p.put(q, s.sq[q]);
+  for (int side = 0; side < 2; side++)
+    for (int k = 0; k < KINDS; k++) p.setHand(Side(side), handType(k), s.hand[side][k]);
+  return p;
+}
+
+void materialOf(const Position& p, int& w, int& d, int& t) {
+  w = d = t = 0;
+  for (int s = 0; s < 2; s++) {
+    w += popcount(p.typeBB[s][WHALE]) + p.hand[s][0];
+    d += popcount(p.typeBB[s][DOLPHIN]) + p.hand[s][1];
+    t += popcount(p.typeBB[s][TURTLE]) + popcount(p.typeBB[s][GOLDEN]) + p.hand[s][2];
+  }
 }
 
 uint64_t indexOf(const Tables& T, const Position& pos) {

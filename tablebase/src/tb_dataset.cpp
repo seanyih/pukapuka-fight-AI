@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 #include "pukapuka/nn.hpp"
+#include "pukapuka/tbgen_io.hpp"
 
 #ifdef PK_HAVE_OPENMP
 #include <omp.h>
@@ -58,6 +59,41 @@ TbDataset generateTbDataset(const std::vector<const ExactOracle*>& oracles, cons
   }
   const Geometry& g = *starts[0].g;
   const int I = nn::numInputs(g), A = nn::numActions(g);
+  // one sampler per distinct material among the start positions: a random index of the
+  // generic solver's index is a uniformly random position of that material
+  struct Sampler {
+    tbgen::Tables T;
+    const ExactOracle* oracle;
+  };
+  std::vector<Sampler> samplers;
+  if (cfg.randomStartProb > 0) {
+    for (size_t i = 0; i < starts.size(); i++) {
+      int w, d, t;
+      tbgen::materialOf(starts[i], w, d, t);
+      bool seen = false;
+      for (auto& s : samplers) seen = seen || (s.T.count[0] == w && s.T.count[1] == d && s.T.count[2] == t);
+      if (seen) continue;
+      Sampler s;
+      if (!tbgen::buildTables(s.T, g.cols, g.rows, w, d, t, true))
+        throw std::invalid_argument("random starts: unsupported board/material (at most 16 squares)");
+      s.oracle = startOracle[i];
+      samplers.push_back(s);
+    }
+  }
+  auto randomStart = [&](std::mt19937_64& rng, const ExactOracle*& oracle) {
+    const Sampler& s = samplers[rng() % samplers.size()];
+    oracle = s.oracle;
+    for (int attempt = 0;; attempt++) {
+      tbgen::State st;
+      tbgen::unrank(s.T, rng() % s.T.total, st);
+      Position p = tbgen::toPosition(s.T, st);
+      // skip trivial (immediate win) and post-blunder (a Leader already on the enemy back
+      // rank) positions; a random side to move via the colour-swapped rotation
+      bool back = (g.zone[SELF] & bit(p.leaderSq[SELF])) || (g.zone[OPP] & bit(p.leaderSq[OPP]));
+      if ((back || p.hasImmediateWin() || !s.oracle->covers(p)) && attempt < 1000) continue;
+      return (rng() & 1) ? p.rotated() : p;
+    }
+  };
   int nthreads = 1;
 #ifdef PK_HAVE_OPENMP
   nthreads = cfg.threads > 0 ? cfg.threads : std::max(1, omp_get_max_threads());
@@ -72,10 +108,19 @@ TbDataset generateTbDataset(const std::vector<const ExactOracle*>& oracles, cons
     std::mt19937_64 rng(cfg.seed * 0x9E3779B97F4A7C15ULL + uint64_t(t) * 104729 + 7);
     std::uniform_real_distribution<float> uni(0, 1);
     while (d.count < perThread) {
-      const size_t si = rng() % starts.size();
-      const ExactOracle& tb = *startOracle[si];
-      Game game(starts[si]);
-      int opening = cfg.randomOpeningPlies > 0 ? int(rng() % (cfg.randomOpeningPlies + 1)) : 0;
+      const bool fromRandom = !samplers.empty() && uni(rng) < cfg.randomStartProb;
+      const ExactOracle* tbp = nullptr;
+      Position startPos;
+      if (fromRandom) {
+        startPos = randomStart(rng, tbp);
+      } else {
+        const size_t si = rng() % starts.size();
+        tbp = startOracle[si];
+        startPos = starts[si];
+      }
+      const ExactOracle& tb = *tbp;
+      Game game(startPos);
+      int opening = (!fromRandom && cfg.randomOpeningPlies > 0) ? int(rng() % (cfg.randomOpeningPlies + 1)) : 0;
       for (int ply = 0; ply < cfg.maxPlies && !game.over() && d.count < perThread; ply++) {
         const Position& p = game.position();
         auto an = tb.analyze(p, true);
