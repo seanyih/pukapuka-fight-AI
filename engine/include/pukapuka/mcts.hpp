@@ -120,6 +120,9 @@ class BatchMcts {
   void setRoot(int slot, const Position& p, const std::vector<uint64_t>& history = {});
   bool analysisDone() const;
   RootStats rootStats(int slot) const;
+  // Main line of an analysis slot: follow the most visited child from the root (at most
+  // `maxLen` moves, stops at unvisited or terminal nodes).  [0] = best move, [1] = expected reply.
+  std::vector<Move> principalVariation(int slot, int maxLen = 16) const;
 
   // Collects up to one leaf per active slot.  features: [maxBatch, NUM_PLANES, rows, cols];
   // slotIds/rootSides: [maxBatch].  Returns the number of leaves (0 = nothing to evaluate;
