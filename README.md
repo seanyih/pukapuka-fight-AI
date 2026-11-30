@@ -29,6 +29,7 @@ tablebase/         3x4 求解表包裝（內含 clausecker/dobutsu，BSD 授權�
 tools/             CLI（pukapuka）、基準測試（bench_search）
 crossval/          交叉驗證腳本（參考工具 JS、clausecker）
 training/          AlphaZero 訓練套件（Python + PyTorch）→ 見 training/README.md
+web/               網頁版 GUI（靜態網站，可直接放上 GitHub Pages）→ 見 web/README.md
 docs/              rules.md、tablebase.md、encoding.md、validation.md
 ```
 
