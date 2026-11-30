@@ -16,7 +16,7 @@ temperature_plies = 16
 random_opening_plies = 2
 max_plies = 400
 # challenge set-ups with fewer pieces (see training/README.md):
-# start_positions = ["4x4 D..d/LTtw/WTtl/D..d - S", "4x4 ...."]
+# start_positions = ["4x4 D..d/LTtw/WTtl/D..d - S", "4x4 W..d/L..d/D..l/D..w - S"]
 # reduced_start_prob = 0.3
 # reduced_start_max_remove = 2
 
