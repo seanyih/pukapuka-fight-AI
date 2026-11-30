@@ -16,6 +16,52 @@ dirichlet_alpha = 0.3
 temperature_plies = 12
 random_opening_plies = 2
 max_plies = 300
+# challenge stages of the game (training/configs/challenge_4x3.txt, from tools/holodori_stages.py); #51 is the standard set-up
+start_positions = [
+  "4x3 D..w/WT.l/LDT. - S",
+  "4x3 DW.l/L.../.WD. tt S",
+  "4x3 .Ltl/D..t/DWW. - S",
+  "4x3 ..LD/t.w./wtl. D S",
+  "4x3 .WWl/..../.LD. TTd S",
+  "4x3 DW../..dl/TL.. Tw S",
+  "4x3 Lw.l/D.t./.t.W D S",
+  "4x3 ..lt/LtW./.d.. WD S",
+  "4x3 L..D/..../.l.W WDtt S",
+  "4x3 .DTw/.L.l/..Tw D S",
+  "4x3 ..l./L.../.tT. WDDw S",
+  "4x3 L.lt/.tW./WdD. - S",
+  "4x3 W..d/L..d/Twl. T S",
+  "4x3 d.tl/D.tw/WL.. - S",
+  "4x3 Lt../W.lt/..d. WD S",
+  "4x3 WLTt/..D./.d.l w S",
+  "4x3 .dlw/L.tt/.... WD S",
+  "4x3 td.l/DLw./.t.. W S",
+  "4x3 ..LW/.T../.Wl. Tdd S",
+  "4x3 L.l./dD.t/.wW. T S",
+  "4x3 .L.d/..t./DW.l Tw S",
+  "4x3 .L.t/dT../d..l WW S",
+  "4x3 L.l./D.../dwt. WT S",
+  "4x3 WWt./Lt.D/D.l. - S",
+  "4x3 WTt./Ldl./.... Dw S",
+  "4x3 L..D/.tw./D.lW T S",
+  "4x3 dDtt/L.l./..w. W S",
+  "4x3 .LTt/.Wdw/D..l - S",
+  "4x3 L.td/...l/w... WDT S",
+  "4x3 ..tl/.w.t/.LdW D S",
+  "4x3 wWl./..Td/LT.. D S",
+  "4x3 LW.d/T..l/.wt. D S",
+  "4x3 WL.t/.td./WD.l - S",
+  "4x3 .LD./.Tt./.wl. Dw S",
+  "4x3 LWdw/..../...l DTT S",
+  "4x3 ...d/L..d/.tlw WT S",
+  "4x3 W.tl/.Dd./L... Wt S",
+  "4x3 ..dl/LT../...D Tww S",
+  "4x3 D.wt/L.lt/.DW. - S",
+  "4x3 ..l./LDt./w... WTd S",
+  "4x3 W.tl/DTdw/L... - S",
+  "4x3 D..w/LTtl/W..d - S",
+]
+
 
 [train]
 iterations = 150
@@ -28,6 +74,51 @@ min_replay = 20000
 eval_every = 5
 eval_games = 64
 export_every = 10
+# evaluation matches from the same challenge stages
+eval_start_positions = [
+  "4x3 D..w/WT.l/LDT. - S",
+  "4x3 DW.l/L.../.WD. tt S",
+  "4x3 .Ltl/D..t/DWW. - S",
+  "4x3 ..LD/t.w./wtl. D S",
+  "4x3 .WWl/..../.LD. TTd S",
+  "4x3 DW../..dl/TL.. Tw S",
+  "4x3 Lw.l/D.t./.t.W D S",
+  "4x3 ..lt/LtW./.d.. WD S",
+  "4x3 L..D/..../.l.W WDtt S",
+  "4x3 .DTw/.L.l/..Tw D S",
+  "4x3 ..l./L.../.tT. WDDw S",
+  "4x3 L.lt/.tW./WdD. - S",
+  "4x3 W..d/L..d/Twl. T S",
+  "4x3 d.tl/D.tw/WL.. - S",
+  "4x3 Lt../W.lt/..d. WD S",
+  "4x3 WLTt/..D./.d.l w S",
+  "4x3 .dlw/L.tt/.... WD S",
+  "4x3 td.l/DLw./.t.. W S",
+  "4x3 ..LW/.T../.Wl. Tdd S",
+  "4x3 L.l./dD.t/.wW. T S",
+  "4x3 .L.d/..t./DW.l Tw S",
+  "4x3 .L.t/dT../d..l WW S",
+  "4x3 L.l./D.../dwt. WT S",
+  "4x3 WWt./Lt.D/D.l. - S",
+  "4x3 WTt./Ldl./.... Dw S",
+  "4x3 L..D/.tw./D.lW T S",
+  "4x3 dDtt/L.l./..w. W S",
+  "4x3 .LTt/.Wdw/D..l - S",
+  "4x3 L.td/...l/w... WDT S",
+  "4x3 ..tl/.w.t/.LdW D S",
+  "4x3 wWl./..Td/LT.. D S",
+  "4x3 LW.d/T..l/.wt. D S",
+  "4x3 WL.t/.td./WD.l - S",
+  "4x3 .LD./.Tt./.wl. Dw S",
+  "4x3 LWdw/..../...l DTT S",
+  "4x3 ...d/L..d/.tlw WT S",
+  "4x3 W.tl/.Dd./L... Wt S",
+  "4x3 ..dl/LT../...D Tww S",
+  "4x3 D.wt/L.lt/.DW. - S",
+  "4x3 ..l./LDt./w... WTd S",
+  "4x3 W.tl/DTdw/L... - S",
+  "4x3 D..w/LTtl/W..d - S",
+]
 # path to dobutsu.tb (optional): enables exact accuracy metrics during training
 tablebase = ""
 tb_positions = 1000
