@@ -16,7 +16,19 @@ temperature_plies = 16
 random_opening_plies = 2
 max_plies = 400
 # challenge set-ups with fewer pieces (see training/README.md):
-# start_positions = ["4x4 D..d/LTtw/WTtl/D..d - S", "4x4 W..d/L..d/D..l/D..w - S"]
+start_positions = [
+  "4x4 D..d/LTtw/WTtl/D..d - S",
+  "4x4 ...D/.Ld./.w.l/.t.W T S",
+  "4x4 w.Td/..../.dw./LT.l - S",
+  "4x4 .TD./Ltw./.W.l/.D.. - S",
+  "4x4 ...l/Lt../W.TW/.... dd S",
+  "4x4 W.lt/.d.D/Lw../..T. - S",
+  "4x4 ..D./LTwt/..wl/.... D S",
+  "4x4 d..w/W.l./Lt../..t. D S",
+  "4x4 T.DW/..../..../L.l. Wdt S",
+  "4x4 ..lt/...w/.W../L... DTd S",
+  "4x4 T..w/D..l/L..d/W..t - S",
+]
 # reduced_start_prob = 0.3
 # reduced_start_max_remove = 2
 
@@ -33,3 +45,16 @@ eval_games = 64
 eval_simulations = 300
 eval_alphabeta_nodes = 50000
 export_every = 10
+eval_start_positions = [
+  "4x4 D..d/LTtw/WTtl/D..d - S",
+  "4x4 ...D/.Ld./.w.l/.t.W T S",
+  "4x4 w.Td/..../.dw./LT.l - S",
+  "4x4 .TD./Ltw./.W.l/.D.. - S",
+  "4x4 ...l/Lt../W.TW/.... dd S",
+  "4x4 W.lt/.d.D/Lw../..T. - S",
+  "4x4 ..D./LTwt/..wl/.... D S",
+  "4x4 d..w/W.l./Lt../..t. D S",
+  "4x4 T.DW/..../..../L.l. Wdt S",
+  "4x4 ..lt/...w/.W../L... DTd S",
+  "4x4 T..w/D..l/L..d/W..t - S",
+]
