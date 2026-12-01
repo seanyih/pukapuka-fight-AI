@@ -11,7 +11,8 @@ assets/pieces/*.svg         piece icons (single colour, coloured with a CSS mask
 wasm/                       the engine's C API, inference code, build script
 tools/onnx2pkn.py           ONNX → .pkn converter
 tests/check_engine.mjs      Node test
-robots.txt, sitemap.xml       crawler hints (the site URL is hard-coded here and in index.html's meta tags)
+ja/, en/, zh-hant/, zh-hans/  per-language pages, generated from index.html by tools/gen_lang_pages.py
+robots.txt, sitemap.xml       crawler hints (sitemap.xml is generated too)
 assets/og.jpg               link-preview image (og:image)
 ```
 
@@ -22,6 +23,14 @@ python3 -m http.server -d web 8000
 ```
 
 Open http://localhost:8000/ (the workers and wasm need http; `file://` does not work). The position and moves are stored in the URL (`#p=...&m=...`) and can be shared.
+
+## Language pages and SEO
+
+`index.html` is the root page (shows the saved language) and the template for `ja/`, `en/`, `zh-hant/` and `zh-hans/`, which each have their own title, description and `hreflang` links and always open in their language. The language menu switches between these addresses in place. After editing the `<head>` of `index.html`, the `pageTitle` / `pageDesc` strings in `js/i18n.js`, or the site URL (`SITE` in the script), regenerate the pages and the sitemap:
+
+```bash
+python3 web/tools/gen_lang_pages.py
+```
 
 ## Updating a model
 

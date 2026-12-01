@@ -4,7 +4,7 @@
 
 本リポジトリは、Hololive Dreams のミニゲーム「ぷかぷかファイト」を解析します。このゲームは「どうぶつしょうぎ」の変種です。3 種類の配置の完全解析表と、蒸留によって得られた、ブラウザ上で動く軽量 AI を提供します。
 
-**Web 版：<https://pukapuka-fight.sean9212.workers.dev/>**
+**Web 版：<https://pukapuka-fight.sean9212.workers.dev/ja/>**
 
 > ⚠️ ソロミッション・CPU 戦・自主練習専用です。**オンライン対戦には使用しないでください。**
 

@@ -4,7 +4,7 @@
 
 This repo solves "Pukapuka Fight" (ぷかぷかファイト), a mini game in Hololive Dreams. The game is a variant of Dobutsu shogi. We provide exact tables for three configurations, and a lightweight distilled AI that runs in the browser.
 
-**Web app: <https://pukapuka-fight.sean9212.workers.dev/>**
+**Web app: <https://pukapuka-fight.sean9212.workers.dev/en/>**
 
 > ⚠️ For solo missions, games against the CPU and practice only. **Do not use it in online matches.**
 

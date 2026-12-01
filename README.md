@@ -4,7 +4,7 @@
 
 本repo求解 Hololive Dreams 的小遊戲「漂漂大亂鬥」(ぷかぷかファイト)。該遊戲是「動物將棋」的變體。我們提供三種配置下的精確表，以及蒸餾過後，可在瀏覽器上運行的輕量AI。
 
-**網頁版：<https://pukapuka-fight.sean9212.workers.dev/>**
+**網頁版：<https://pukapuka-fight.sean9212.workers.dev/zh-hant/>**
 
 > ⚠️ 本工具僅供單人任務、人機對戰與自我練習，**請勿用於連線對戰**。
 

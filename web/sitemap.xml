@@ -1,7 +1,48 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://pukapuka-fight.sean9212.workers.dev/</loc>
     <lastmod>2026-12-01</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://pukapuka-fight.sean9212.workers.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pukapuka-fight.sean9212.workers.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://pukapuka-fight.sean9212.workers.dev/zh-hant/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pukapuka-fight.sean9212.workers.dev/zh-hans/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pukapuka-fight.sean9212.workers.dev/"/>
+  </url>
+  <url>
+    <loc>https://pukapuka-fight.sean9212.workers.dev/ja/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://pukapuka-fight.sean9212.workers.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pukapuka-fight.sean9212.workers.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://pukapuka-fight.sean9212.workers.dev/zh-hant/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pukapuka-fight.sean9212.workers.dev/zh-hans/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pukapuka-fight.sean9212.workers.dev/"/>
+  </url>
+  <url>
+    <loc>https://pukapuka-fight.sean9212.workers.dev/en/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://pukapuka-fight.sean9212.workers.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pukapuka-fight.sean9212.workers.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://pukapuka-fight.sean9212.workers.dev/zh-hant/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pukapuka-fight.sean9212.workers.dev/zh-hans/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pukapuka-fight.sean9212.workers.dev/"/>
+  </url>
+  <url>
+    <loc>https://pukapuka-fight.sean9212.workers.dev/zh-hant/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://pukapuka-fight.sean9212.workers.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pukapuka-fight.sean9212.workers.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://pukapuka-fight.sean9212.workers.dev/zh-hant/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pukapuka-fight.sean9212.workers.dev/zh-hans/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pukapuka-fight.sean9212.workers.dev/"/>
+  </url>
+  <url>
+    <loc>https://pukapuka-fight.sean9212.workers.dev/zh-hans/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://pukapuka-fight.sean9212.workers.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pukapuka-fight.sean9212.workers.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://pukapuka-fight.sean9212.workers.dev/zh-hant/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://pukapuka-fight.sean9212.workers.dev/zh-hans/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pukapuka-fight.sean9212.workers.dev/"/>
   </url>
 </urlset>
