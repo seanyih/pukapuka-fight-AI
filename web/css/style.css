@@ -216,7 +216,7 @@ svg { display: block; }
 .panel { position: relative; flex: none; width: 300px; border-left: 1px solid var(--line); background: var(--surface); transition: width 0.2s, margin 0.2s; }
 .panel-body { width: 299px; /* .panel is 300px including its 1px border */ height: 100%; overflow: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .panel.collapsed { width: 0; }
-.panel.collapsed .panel-body { visibility: hidden; }
+.panel.collapsed .panel-body { display: none; }
 .panel-toggle {
   position: absolute;
   left: -29px;
@@ -276,7 +276,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
   .panel-body { width: auto; }
   .panel-toggle { display: none; }
   .panel.collapsed { width: auto; }
-  .panel.collapsed .panel-body { visibility: visible; }
+  .panel.collapsed .panel-body { display: flex; }
   .pal-item { width: 44px; height: 44px; }
   /* setup mode: no solver, palettes below the board, no page scrolling */
   html.setup-mode, .setup-mode body { overflow-y: hidden; overscroll-behavior: none; }
