@@ -11,6 +11,8 @@ assets/pieces/*.svg         piece icons (single colour, coloured with a CSS mask
 wasm/                       the engine's C API, inference code, build script
 tools/onnx2pkn.py           ONNX → .pkn converter
 tests/check_engine.mjs      Node test
+robots.txt, sitemap.xml       crawler hints (the site URL is hard-coded here and in index.html's meta tags)
+assets/og.jpg               link-preview image (og:image)
 ```
 
 ## Running locally

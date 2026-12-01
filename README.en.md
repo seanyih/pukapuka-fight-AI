@@ -24,7 +24,7 @@ This repo solves "Pukapuka Fight" (ぷかぷかファイト), a mini game in Hol
 
 ## Using the web app
 
-<!-- TODO: screenshots -->
+![Web app screenshot](docs/images/web-en.webp)
 - Play mode: click a piece, then a target square; blue arrow = your best move, orange = opponent
 - Setup mode: place pieces and pieces in hand freely to build any position
 - AlphaZero panel: best move, evaluation, plies left; "Play" makes the move

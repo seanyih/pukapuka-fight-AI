@@ -13,10 +13,12 @@ export const STRENGTH = [LEADER, GOLDEN, DOLPHIN, WHALE, TURTLE];
 export const PALETTE = [LEADER, TURTLE, DOLPHIN, WHALE, GOLDEN];
 
 // Start positions as laid out in the game (Whale above the Leader for the blue side).
-// The engine's Position::initial is the row mirror of these, a symmetry of the rules.
+// 4x3: the engine's Position::initial is the row mirror of this, a symmetry of the rules.
+// 4x4: the 4-piece challenge set-up of material set B (W2D4), column 1 = W-L-D-D; the
+// 6-piece standard set-up does not occur in the game.
 export const START = {
   "4x3": "4x3 W..d/LTtl/D..w - S",
-  "4x4": "4x4 D..d/WTtl/LTtw/D..d - S",
+  "4x4": "4x4 W..d/L..d/D..l/D..w - S",
 };
 
 // Movement directions (drow, dcol) in SELF's frame; forward = +col.

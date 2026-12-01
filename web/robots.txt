@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://pukapuka-fight.sean9212.workers.dev/sitemap.xml
