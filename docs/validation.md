@@ -1,46 +1,46 @@
-# 驗證與基準
+# Validation and benchmarks
 
-## 1. 3x4 求解表
+## 1. 3x4 tablebase
 
-`build/test_tablebase dobutsu.tb 1000000`：
+`build/test_tablebase dobutsu.tb 1000000`:
 
-| 檢查 | 結果 |
+| Check | Result |
 | --- | --- |
-| 檔案大小 | 167,527,962 bytes（xz `-4e` 壓縮後 27,730,596 bytes） |
-| 產生時間 | 37.9 秒（4-core x86 CPU, no GPU） |
-| 初始局面 | 先手 **L78**（後手必勝，78 手），與 Tanaka 2009 一致 |
-| Bellman 一致性：`value(p) == max over moves(value(child))` | 1,000,000 局面（其中 273,809 個沒有立即勝），**0 失敗** |
-| 鏡射（上下翻轉）不變性 | 同上 1,000,000 局面，**0 失敗** |
-| 旋轉 180° + 交換顏色不變性 | 同上，**0 失敗** |
-| 無法判定（回傳 None）的局面 | 29,718 / 1,000,000，全是隨機對局產生的「リーダー停在敵方底線」犯錯局面，CLI 退回 alpha-beta |
+| File size | 167,527,962 bytes (27,730,596 bytes with xz `-4e`) |
+| Generation time | 37.9 s (4-core x86 CPU, no GPU) |
+| Starting position | first player **L78** (second player wins in 78 plies), as in Tanaka 2009 |
+| Bellman consistency: `value(p) == max over moves(value(child))` | 1,000,000 positions (273,809 without an immediate win), **0 failures** |
+| Mirror (vertical flip) invariance | same 1,000,000 positions, **0 failures** |
+| 180° rotation + colour swap invariance | same, **0 failures** |
+| Positions that cannot be resolved (None) | 29,718 / 1,000,000, all blunder positions from random games where a リーダー stays on the enemy back rank; the CLI falls back to alpha-beta |
 
-## 2. 4x4 挑戰局精確解（pk-tbgen）
+## 2. Exact solutions of the 4x4 challenge set-ups (pk-tbgen)
 
-| 檢查 | 結果 |
+| Check | Result |
 | --- | --- |
-| 索引 ↔ 局面互為反函數、立即勝判定、子局面集合 vs 主規則引擎（`test_tbgen`） | 子力組 A、B、3x4 標準子力各 20,000 隨機局面：0 不一致 |
-| 7 種小子力整表求解 vs 獨立的引擎建圖求解器（`test_tbgen`） | 逐局面 0 差異 |
-| 用 pk-tbgen 從頭重解 3x4 標準子力，與 3x4 求解表逐局面比對 | **1,495,575,173 局面 0 差異**（含手數）；另有 72,350,791 個「リーダー站在敵方底線」的局面不在 3x4 表的定義域，不比對 |
-| 子力組 B（`W2D4`）實際求解 | 554 秒（4-core x86 CPU, no GPU），67 輪，最長 133 手；200,000 隨機局面 Bellman 抽查 0 不一致 |
-| 子力組 A（`W2D2T2`）實際求解 | 303 秒 (20-core x86 CPU, 4070 Ti)，69 輪，最長 138 手；輪到走的一方 勝 12,168,193,842 / 和 50,848,421 / 負 1,875,079,057（合計 14,094,121,320，與索引大小一致）；1,000,000 隨機局面 Bellman 抽查（`--verify`）0 不一致 |
+| index ↔ position bijection, immediate-win detection, child positions vs the main rules engine (`test_tbgen`) | 20,000 random positions each for sets A, B and the standard 3x4 material: 0 mismatches |
+| 7 small material sets solved completely vs an independent solver built on the rules engine (`test_tbgen`) | 0 differences, position by position |
+| standard 3x4 material re-solved from scratch with pk-tbgen and compared with the 3x4 tablebase | **1,495,575,173 positions, 0 differences** (including plies); another 72,350,791 positions with a リーダー on the enemy back rank lie outside the 3x4 table's domain and are not compared |
+| set B (`W2D4`) solve | 554 s (4-core x86 CPU, no GPU), 67 rounds, longest result 133 plies; Bellman spot check on 200,000 random positions: 0 mismatches |
+| set A (`W2D2T2`) solve | 303 s (20-core x86 CPU, 4070 Ti), 69 rounds, longest result 138 plies; side to move wins 12,168,193,842 / draws 50,848,421 / loses 1,875,079,057 (total 14,094,121,320, equal to the index size); Bellman spot check (`--verify`) on 1,000,000 random positions: 0 mismatches |
 
-## 3. 蒸餾模型（網頁版使用的 `web/models/*.pkn`）
+## 3. Distilled models (`web/models/*.pkn` used by the web app)
 
-<!-- TODO: 填入最終模型的數據（pk-eval 的求解表指標，random-starts 0.5） -->
+<!-- TODO: fill in the final models' numbers (pk-eval tablebase metrics, random-starts 0.5) -->
 
-| 模型 | 參數 | 訓練資料 | policy `wdl_ok` | MCTS `wdl_ok` | `dtm_opt` | resistance |
+| Model | Size | Training data | policy `wdl_ok` | MCTS `wdl_ok` | `dtm_opt` | resistance |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3x4 (`4x3.pkn`) | 6x64 | `dobutsu.tb` | | | | |
-| 4x4 (`4x4.pkn`) | 10x182 | `4x4_W2D2T2` + `4x4_W2D4` | | | | |
+| 3x4 (`4x3.pkn`) | 4x64 | `dobutsu.tb` | | | | |
+| 4x4 (`4x4.pkn`) | 10x128 | `4x4_W2D2T2` + `4x4_W2D4` | | | | |
 
-重現：
+To reproduce:
 
 ```bash
 pk-eval --checkpoint runs/4x3-distill/checkpoints/best.pt --tb dobutsu.tb --tb-positions 2000 --random-starts 0.5
 ```
 
-## 4. 其他測試
+## 4. Other tests
 
-- `ctest --test-dir build`：規則引擎、`pk-tbgen` 索引與小子力整表比對。
-- `python -m pytest training/tests -q`：動作編碼往返、合法手遮罩、鏡射 / 旋轉對稱、MCTS / Searcher 找到立即勝。
-- `node web/tests/check_engine.mjs`：WebAssembly 推理與 onnxruntime 輸出一致。
+- `ctest --test-dir build`: rules engine, `pk-tbgen` indexing and complete solves of small material sets.
+- `python -m pytest training/tests -q`: action encoding round trip, legal mask, mirror / rotation symmetry, MCTS / Searcher find immediate wins.
+- `node web/tests/check_engine.mjs`: WebAssembly inference matches onnxruntime.

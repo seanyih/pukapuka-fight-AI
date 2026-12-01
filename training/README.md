@@ -1,17 +1,17 @@
-# `training/`：模型蒸餾（`pukapuka-az`）
+# `training/`: model distillation (`pukapuka-az`)
 
-Python 套件 `pukapuka-az`：C++ 引擎（規則、MCTS、精確表）透過 pybind11 編成 `pukapuka_az._core`，PyTorch 負責網路。
+The Python package `pukapuka-az`: the C++ engine (rules, MCTS, exact tables) is compiled into `pukapuka_az._core` with pybind11, and PyTorch handles the network.
 
-目前的模型都是**從精確表蒸餾**而來（`pk-distill`）：網路直接學精確解的勝 / 和 / 負、最佳手與剩餘手數，不需要自我對弈。
-AlphaZero 自我對弈（`pk-train`）保留在套件中但目前不使用。
+The current models are all **distilled from the exact tables** (`pk-distill`): the network learns the exact win / draw / loss, best moves and moves left directly, with no self-play.
+AlphaZero self-play (`pk-train`) remains in the package for positions without exact tables (e.g. 4x4 with more than 4 pieces per side).
 
 ```
-精確表（dobutsu.tb / *.pktb）→ pk-distill → checkpoints/best.pt → onnx/best.onnx → web/tools/onnx2pkn.py → web/models/*.pkn
+exact tables (dobutsu.tb / *.pktb) → pk-distill → checkpoints/best.pt → onnx/best.onnx → web/tools/onnx2pkn.py → web/models/*.pkn
 ```
 
-## 1. 安裝
+## 1. Installation
 
-需要 Python 3.11+、C++17 編譯器、CMake 3.16+、CUDA 版 PyTorch。建議 Windows + WSL2：
+Needs Python 3.11+, a C++17 compiler, CMake 3.16+ and a CUDA build of PyTorch. Windows + WSL2 is recommended:
 
 ```bash
 sudo apt install -y build-essential cmake python3-venv
@@ -29,24 +29,24 @@ pip install torch --index-url https://download.pytorch.org/whl/cu126
 pip install "./training[onnx]"
 ```
 
-測試：
+Tests:
 
 ```bash
 python -m pytest training/tests -q
 ```
 
-## 2. 準備精確表
+## 2. Exact tables
 
-- 3x4：產生 `dobutsu.tb`（約 40 秒，見 [tablebase/README.md](../tablebase/README.md)）
+- 3x4: generate `dobutsu.tb` (about 40 s, see [tablebase/README.md](../tablebase/README.md))
 
 ```bash
 python -c "from pukapuka_az import core; core.Tablebase.generate('dobutsu.tb', 8)"
 ```
 
-- 4x4：從 Release 下載 `4x4_W2D2T2.pktb`、`4x4_W2D4.pktb`（見 [tbgen/README.md](../tbgen/README.md)）。
-  讀表會把整個檔案讀進 RAM（W2D2T2 需 13.1 GiB）。
+- 4x4: download `4x4_W2D2T2.pktb` and `4x4_W2D4.pktb` from the Release (see [tbgen/README.md](../tbgen/README.md)).
+  Loading a table reads the whole file into RAM (13.1 GiB for W2D2T2).
 
-## 3. 蒸餾
+## 3. Distillation
 
 ```bash
 pk-distill --tb dobutsu.tb --config training/configs/4x3.toml --out runs/4x3-distill
@@ -56,20 +56,20 @@ pk-distill --tb dobutsu.tb --config training/configs/4x3.toml --out runs/4x3-dis
 pk-distill --tb tables/4x4_W2D2T2.pktb,tables/4x4_W2D4.pktb --config training/configs/4x4.toml --out runs/4x4-distill
 ```
 
-- 盤面大小、模型大小取自設定檔。對局一半從 `selfplay.start_positions` 開始、一半從「同子力的隨機局面」開始（`--random-starts 0.5`，預設）。
-- 標籤：價值 = 精確勝 / 和 / 負；策略 = 勝局偏向最快勝、和局平均分給守和的手、敗局偏向最長抵抗並偏好「對手正確應手少」的手；剩餘手數 = 精確值。
-- `train.patience` 次評估沒進步、跑滿 `--chunks`，或在 `--out` 目錄放一個 `STOP` 檔就停止。中斷後重下同一指令即可。
-- 任何設定可用 `--set 區段.鍵=值` 覆寫，例如 `--set model.blocks=10 --set model.channels=128`。
+- Board and model size come from the config. Half of the games start from `selfplay.start_positions`, half from random positions with the same material (`--random-starts 0.5`, default).
+- Labels: value = exact win / draw / loss; policy = fastest wins in won positions, all drawing moves in drawn positions, longest resistance in lost positions (preferring moves after which the opponent has few correct replies); moves left = exact distance.
+- Stops after `train.patience` evaluations without improvement, after `--chunks` chunks, or when a file named `STOP` appears in the `--out` directory. After an interruption, run the same command again.
+- Any setting can be overridden with `--set section.key=value`, e.g. `--set model.blocks=10 --set model.channels=128`.
 
-輸出（`runs/<name>/`）：
+Output (`runs/<name>/`):
 
-| 檔案 | 內容 |
+| File | Content |
 | --- | --- |
-| `checkpoints/best.pt` | 最佳模型 |
-| `onnx/best.onnx` + `best.json` | 最佳模型的 ONNX（編碼見 [docs/encoding.md](../docs/encoding.md)） |
-| `log.jsonl` | 每個 chunk 的損失與求解表指標 |
+| `checkpoints/best.pt` | best model |
+| `onnx/best.onnx` + `best.json` | ONNX of the best model (encoding: [docs/encoding.md](../docs/encoding.md)) |
+| `log.jsonl` | losses and tablebase metrics per chunk |
 
-## 4. 評估與放進網頁版
+## 4. Evaluation and deployment to the web app
 
 ```bash
 pk-eval --checkpoint runs/4x4-distill/checkpoints/best.pt --tb tables/4x4_W2D2T2.pktb,tables/4x4_W2D4.pktb --tb-positions 2000 --random-starts 0.5
@@ -79,9 +79,9 @@ pk-eval --checkpoint runs/4x4-distill/checkpoints/best.pt --tb tables/4x4_W2D2T2
 python3 web/tools/onnx2pkn.py runs/4x4-distill/onnx/best.onnx web/models/4x4.pkn
 ```
 
-（3x4 同理，換成 `dobutsu.tb` 與 `web/models/4x3.pkn`；驗證轉換結果見 [web/README.md](../web/README.md)。）
+(3x4 works the same way with `dobutsu.tb` and `web/models/4x3.pkn`; to check the conversion, see [web/README.md](../web/README.md).)
 
-## 附錄：AlphaZero 自我對弈（保留，目前不使用）
+## Appendix: AlphaZero self-play (`pk-train`)
 
 ```bash
 pk-train --config training/configs/smoke.toml
@@ -91,20 +91,20 @@ pk-train --config training/configs/smoke.toml
 pk-train --config training/configs/4x4.toml
 ```
 
-自我對弈訓練從 `runs/<board>/checkpoints/latest.pt` 自動續訓，`--set train.tablebase=...` 可用精確表當評估指標。
-詳細參數見 `pukapuka_az/config.py` 與 `configs/*.toml` 的註解；舊版完整說明可在 git 歷史中找到。
+Self-play training resumes automatically from `runs/<board>/checkpoints/latest.pt`; `--set train.tablebase=...` uses exact tables as the evaluation metric.
+See `pukapuka_az/config.py` and the comments in `configs/*.toml` for the parameters; the old full write-up is in the git history.
 
-## 目錄
+## Layout
 
 ```
 pukapuka_az/
-  distill.py    pk-distill：從精確表蒸餾
-  evaluate.py   pk-eval：求解表指標、對戰評估
-  export.py     pk-export：ONNX 匯出
-  model.py      策略 / 價值 / 剩餘手數三頭殘差網路
-  config.py     設定 dataclass + TOML 載入
-  train.py, selfplay.py, replay.py, final.py, bench.py   AlphaZero 自我對弈（保留）
-src/bindings.cpp  pybind11 綁定
-configs/          4x3.toml、4x4.toml、smoke.toml
+  distill.py    pk-distill: distillation from exact tables
+  evaluate.py   pk-eval: tablebase metrics, evaluation matches
+  export.py     pk-export: ONNX export
+  model.py      residual network with policy / value / moves-left heads
+  config.py     config dataclasses + TOML loading
+  train.py, selfplay.py, replay.py, final.py, bench.py   AlphaZero self-play
+src/bindings.cpp  pybind11 bindings
+configs/          4x3.toml, 4x4.toml, smoke.toml
 tests/            pytest
 ```

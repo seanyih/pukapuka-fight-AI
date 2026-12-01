@@ -7,6 +7,11 @@ const ICON_URL = Object.fromEntries(Object.entries(ICON).map(([k, n]) => [k, new
 const SIMS = { "4x3": 1600, "4x4": 800 };  // MCTS budget per position
 const STEP = { "4x3": 64, "4x4": 32 };     // simulations between UI updates
 const LABEL = { "4x3": "3x4", "4x4": "4x4" }; // the game calls 4 columns x 3 rows "3x4"
+// Per-language pages (web/<path>/index.html, made by web/tools/gen_lang_pages.py).  The root
+// page uses the saved language; a language page always uses its own.
+const LANG_PATH = { ja: "ja", en: "en", "zh-Hant": "zh-hant", "zh-Hans": "zh-hans" };
+const SITE_ROOT = new URL("../", import.meta.url);
+const PAGE_LANG = document.documentElement.dataset.pageLang || "";
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -240,7 +245,7 @@ function render() {
   const root = document.documentElement;
   if (setup && !root.classList.contains("setup-mode")) window.scrollTo(0, 0);
   root.classList.toggle("setup-mode", setup);
-  document.title = t("title");
+  document.title = t("pageTitle");
   $("title").textContent = t("title");
 
   // top bar
@@ -540,6 +545,9 @@ function bindEvents() {
     if (!li) return;
     setLang(li.dataset.lang);
     store.set("lang", li.dataset.lang);
+    // move to the language's own address in place (no reload); the hash keeps the game
+    const url = new URL(LANG_PATH[li.dataset.lang] + "/", SITE_ROOT);
+    history.replaceState(null, "", url.pathname + location.search + location.hash);
     $("lang-menu").hidden = true;
     if (S.notice) S.notice = t("needLeaders");
     render();
@@ -706,7 +714,8 @@ function showNotice() {
 
 // ---------------------------------------------------------------------------
 async function main() {
-  setLang(store.get("lang", "ja"));
+  setLang(PAGE_LANG || store.get("lang", "ja"));
+  if (PAGE_LANG) store.set("lang", PAGE_LANG);
   E = await createEngine();
   bindEvents();
   showNotice();

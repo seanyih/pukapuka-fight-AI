@@ -7,7 +7,10 @@ export const LANGS = [
 
 const S = {
   ja: {
-    title: "ぷかぷかファイト AI", clearAll: "すべてクリア", tutorial: "使い方",
+    title: "ぷかぷかファイト AI",
+    pageTitle: "ぷかぷかファイト AI｜最善手解析（ホロライブ ドリームス）",
+    pageDesc: "ホロライブ ドリームスのミニゲーム「ぷかぷかファイト」（3x4 / 4x4）の最善手を、完全解析から蒸留した AlphaZero と Alpha-Beta 探索で表示する無料 AI ツール。",
+    clearAll: "すべてクリア", tutorial: "使い方",
     understood: "了解しました", next: "次へ", done: "完了", skip: "スキップ",
     notice: "本サイトの対戦 AI は、ソロミッション・CPU 戦・自主練習のためのものです。<b>オンライン対戦には使用しないでください。</b>他のプレイヤーとの対戦に AI を使うことは、ゲームの公平性を大きく損ない、相手の楽しみを奪う行為です。",
     tourSize: "盤の大きさ（3x4 / 4x4）。クリックで切り替えます。",
@@ -32,7 +35,10 @@ const S = {
     panel: "ソルバーを表示 / 隠す",
   },
   en: {
-    title: "Pukapuka Fight AI", clearAll: "Clear all", tutorial: "Tutorial",
+    title: "Pukapuka Fight AI",
+    pageTitle: "Pukapuka Fight AI – best-move solver (Hololive Dreams)",
+    pageDesc: "Free best-move analysis for Pukapuka Fight, the Dobutsu-shogi-style mini game in Hololive Dreams (3x4 / 4x4), using AlphaZero networks distilled from exact solutions and alpha-beta search.",
+    clearAll: "Clear all", tutorial: "Tutorial",
     understood: "I understand", next: "Next", done: "Done", skip: "Skip",
     notice: "The AI on this site is meant only for solo missions, games against the CPU and practice. <b>Do not use it in online matches.</b> Using an AI against other players seriously undermines fair play and spoils the game for them.",
     tourSize: "Board size (3x4 / 4x4). Click to switch.",
@@ -57,7 +63,10 @@ const S = {
     panel: "Show / hide solver",
   },
   "zh-Hant": {
-    title: "漂漂大亂鬥 AI", clearAll: "全部清空", tutorial: "教學",
+    title: "漂漂大亂鬥 AI",
+    pageTitle: "漂漂大亂鬥 AI｜最佳著手求解器（Hololive Dreams）",
+    pageDesc: "Hololive Dreams 小遊戲「漂漂大亂鬥」（ぷかぷかファイト，3x4 / 4x4）的免費 AI：以精確解蒸餾的 AlphaZero 與 Alpha-Beta 搜尋計算最佳著手。",
+    clearAll: "全部清空", tutorial: "教學",
     understood: "我已了解", next: "下一步", done: "完成", skip: "略過",
     notice: "本網站提供之對戰AI，僅用於解決單人任務、人機對戰、自我練習之用，<b>請勿將該程式用於連線對戰。</b>將AI用於對戰他人嚴重破壞遊戲公平性，並且損害他人遊玩之樂趣。",
     tourSize: "棋盤大小（3x4 / 4x4），點擊切換。",
@@ -82,7 +91,10 @@ const S = {
     panel: "顯示 / 隱藏求解器",
   },
   "zh-Hans": {
-    title: "漂漂大乱斗 AI", clearAll: "全部清空", tutorial: "教学",
+    title: "漂漂大乱斗 AI",
+    pageTitle: "漂漂大乱斗 AI｜最佳着法求解器（Hololive Dreams）",
+    pageDesc: "Hololive Dreams 小游戏「漂漂大乱斗」（ぷかぷかファイト，3x4 / 4x4）的免费 AI：以精确解蒸馏的 AlphaZero 与 Alpha-Beta 搜索计算最佳着法。",
+    clearAll: "全部清空", tutorial: "教学",
     understood: "我已了解", next: "下一步", done: "完成", skip: "跳过",
     notice: "本网站提供之对战AI，仅用于解决单人任务、人机对战、自我练习之用，<b>请勿将该程序用于联机对战。</b>将AI用于对战他人严重破坏游戏公平性，并且损害他人游玩之乐趣。",
     tourSize: "棋盘大小（3x4 / 4x4），点击切换。",

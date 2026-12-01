@@ -4,17 +4,17 @@
 
 本repo求解 Hololive Dreams 的小遊戲「漂漂大亂鬥」(ぷかぷかファイト)。該遊戲是「動物將棋」的變體。我們提供三種配置下的精確表，以及蒸餾過後，可在瀏覽器上運行的輕量AI。
 
-**網頁版：<[https://seanyih.github.io/pukapuka-fight-AI/](https://pukapuka-fight.sean9212.workers.dev/)>**
+**網頁版：<https://pukapuka-fight.sean9212.workers.dev/zh-hant/>**
 
 > ⚠️ 本工具僅供單人任務、人機對戰與自我練習，**請勿用於連線對戰**。
 
 ## 核心貢獻
 
 ### 1. 強解決 (Strongly solve) 漂漂大亂鬥。
-1. 3x4: 由 Tanaka 2009 解決，標準開局下先手 78 手負。本repo使用clausecker/dobutsu壓縮後的版本，大小約 160 MB。
+1. 3x4: 由 Tanaka 2009 解決，標準開局下先手 78 手負。本repo使用 clausecker/dobutsu 的獨立實作：利用對稱性與組合索引，每個局面只佔 1 byte，全表約 160 MB。
 2. 4x4: 遊戲中僅出現每方 4 子，兩種子力組 `W2D2T2` 和 `W2D4`
   1. 自製求解器 `pk-tbgen`（CPU / CUDA）
-  2. 兩種子力組的精確解已放在release。大小各約 800 MB 和 50 MB ，採用clausecker的壓縮方式。解壓後大小各約 13.1 GB / 600 MB。
+  2. 兩種子力組的精確解已放在release。表的索引方式（對稱縮減、組合索引、每局面 1 byte）沿用 clausecker 的設計，解壓後各約 13.1 GB / 600 MB；以 xz 壓縮後各約 800 MB / 50 MB。
 
 ### 2. 輕量AI模型
 1. **AlphaZero 模型**: 從精確表蒸餾，網頁版直接在瀏覽器推理。
@@ -24,7 +24,7 @@
 
 ## 網頁版使用方式
 
-<!-- TODO：截圖 -->
+![網頁版畫面](docs/images/web-zh.webp)
 - 對局模式：點棋子 → 點目標格；藍色箭頭 = 我方最佳手，橘色 = 對手
 - 擺放模式：自由擺放棋子與持駒，建立任意局面
 - AlphaZero 面板：最佳手、局勢、剩餘手數；「確認」直接走出該步
